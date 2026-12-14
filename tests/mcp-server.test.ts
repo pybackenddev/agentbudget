@@ -70,4 +70,19 @@ describe('createMcpServer handlers', () => {
     const none = await client.callTool({ name: 'get_remaining_budget', arguments: { agent: 'claude-code' } });
     expect((none.structuredContent as { agents: unknown[] }).agents).toEqual([]);
   });
+
+  it('protocol errors reach onError (-> errors.log), and a throwing onError cannot crash the server', async () => {
+    const seen: string[] = [];
+    const server = createMcpServer({
+      openLedger: () => { throw new Error('unused'); }, config: () => DEFAULT_CONFIG, now: () => NOW,
+      onError: (e, ctx) => { seen.push(`${ctx}:${(e as Error).message}`); },
+    });
+    server.server.onerror!(new Error('bad frame'));
+    expect(seen).toEqual(['mcp:protocol:bad frame']);
+    const loud = createMcpServer({
+      openLedger: () => { throw new Error('unused'); }, config: () => DEFAULT_CONFIG, now: () => NOW,
+      onError: () => { throw new Error('logger down'); },
+    });
+    expect(() => loud.server.onerror!(new Error('x'))).not.toThrow();
+  });
 });

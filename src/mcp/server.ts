@@ -54,6 +54,10 @@ function tool<V extends object>(name: string, deps: McpDeps, view: (r: Report) =
 /** Read-only MCP server. Each call opens its own ledger handle and reloads the config. */
 export function createMcpServer(deps: McpDeps): McpServer {
   const server = new McpServer({ name: BIN_NAME, version: PKG_VERSION });
+  // Protocol-level errors (bad frames, transport failures) go to errors.log via the host's logger, never to stdout.
+  server.server.onerror = (e) => {
+    try { deps.onError?.(e, 'mcp:protocol'); } catch { /* logging must never crash the server */ }
+  };
   const meta = { inputSchema: INPUT, annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } };
   server.registerTool(
     'get_remaining_budget',

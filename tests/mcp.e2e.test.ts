@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { onStdinGone } from '../src/commands/mcp.js';
 import { openLedger } from '../src/core/ledger.js';
 import { seedCost, seedPlan, tmpDb } from './helpers.js';
 
@@ -195,6 +197,39 @@ describe('mcp process hygiene (built dist)', () => {
     expect(lines).toHaveLength(2);
     for (const l of lines) expect(JSON.parse(l)).toMatchObject({ jsonrpc: '2.0' });
     expect(err).toBe('');
+  });
+
+  it('stdin destroyed without a protocol goodbye -> exits 0, no orphan; a garbage frame is logged to errors.log, never stdout', async () => {
+    const d = tmpDb();
+    const home = mkdtempSync(join(tmpdir(), 'agent-budget-home-'));
+    cleanups.push(() => { d.cleanup(); rmSync(home, { recursive: true, force: true }); });
+    const child = spawn(process.execPath, [CLI, 'mcp'], {
+      env: { PATH: process.env.PATH ?? '', HOME: home, AGENT_BUDGET_DB: d.path, AGENT_BUDGET_NOW: String(NOW) },
+    });
+    cleanups.push(() => { child.kill('SIGKILL'); });
+    let out = '';
+    let err = '';
+    child.stdout.on('data', (c: Buffer) => { out += c.toString(); });
+    child.stderr.on('data', (c: Buffer) => { err += c.toString(); });
+    const exited = new Promise<number | null>((res) => child.on('close', res));
+    child.stdin.write('this is not json-rpc\n');
+    const log = join(dirname(d.path), 'errors.log');
+    for (let i = 0; i < 200 && !existsSync(log); i++) await new Promise((r) => setTimeout(r, 25));
+    expect(readFileSync(log, 'utf8')).toContain('[mcp:protocol]');
+    child.stdin.destroy();
+    expect(await exited).toBe(0);
+    expect(out).toBe('');
+    expect(err).toBe('');
+  });
+
+  it('onStdinGone fires once-per-event on end OR a bare close (no end)', () => {
+    for (const ev of ['end', 'close']) {
+      const e = new EventEmitter();
+      let n = 0;
+      onStdinGone(e, () => { n++; });
+      e.emit(ev);
+      expect(n, ev).toBe(1);
+    }
   });
 
   it('the SDK is not statically reachable from dist/cli.js (hot paths never load it)', () => {

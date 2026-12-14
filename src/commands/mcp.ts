@@ -5,6 +5,12 @@ import { logError } from '../core/log.js';
 import { loadDatabaseSync } from '../core/sqlite.js';
 import type { CommandFn } from '../io.js';
 
+/** Call `cb` once when the client has gone: stdin ended OR was closed/destroyed without a clean end (the SDK transport watches neither). */
+export function onStdinGone(stdin: NodeJS.EventEmitter, cb: () => void): void {
+  stdin.once('end', cb);
+  stdin.once('close', cb);
+}
+
 /**
  * `agent-budget mcp`: serve the read-only budget tools over stdio. stdout carries ONLY protocol frames; every
  * diagnostic goes to errors.log/stderr. The SDK is imported here, lazily, so the hot paths never load it.
@@ -24,7 +30,7 @@ const mcp: CommandFn = async (_args, io) => {
   });
   const closed = new Promise<void>((resolve) => {
     server.server.onclose = resolve;
-    process.stdin.once('end', resolve); // the client hung up; the SDK transport does not watch for EOF itself
+    onStdinGone(process.stdin, resolve); // the client hung up
   });
   await server.connect(new StdioServerTransport());
   await closed;
