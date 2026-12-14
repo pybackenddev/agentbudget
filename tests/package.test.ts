@@ -177,7 +177,11 @@ describe('LICENSE', () => {
 function networkUse(src: string): string[] {
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
   const out: string[] = [];
-  if (/(?<![\w.$])fetch\s*\(/.test(code)) out.push('fetch(');
+  // Blank string/template contents so prose like 'could not fetch it' is not a hit (module specifiers are checked on `code`).
+  const bare = code.replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g, '""');
+  const ref = /(?<![\w.$])fetch(?![\w$])(\s*\()?/.exec(bare);
+  if (ref) out.push(ref[1] ? 'fetch(' : 'fetch reference'); // a call, or e.g. `const f = fetch`
+  if (/\b(?:globalThis|window|self)\s*(?:\.\s*fetch(?![\w$])|\[\s*['"`]fetch['"`]\s*\])/.test(code)) out.push('global fetch');
   if (/\bXMLHttpRequest\b|\bnew\s+WebSocket\b/.test(code)) out.push('browser network API');
   const mod = /(?:from\s*|import\s*\(\s*|require\s*\(\s*|import\s+)['"](?:node:)?(http|https|http2|net|dns|tls|dgram)(?:\/[\w-]+)?['"]/g;
   for (const m of code.matchAll(mod)) out.push(`import of ${m[1]}`);
@@ -201,6 +205,18 @@ describe('no network use in src/ (the bundle inlines zod, whose https:// schema 
     }
     expect(networkUse(`import { spawn } from 'node:child_process';\n// fetch( the data via node:https\n/* fetch( */ const u = 'https://x';`)).toEqual([]);
     expect(networkUse('const prefetch = 1; ledger.fetch_all();')).toEqual([]);
+  });
+
+  it('the scanner also flags globalThis/window/self.fetch and a bare `fetch` reference, but not look-alikes', () => {
+    for (const src of [
+      'const r = globalThis.fetch(u);', 'const f = window.fetch;', 'self.fetch(u)', 'globalThis . fetch', "globalThis['fetch'](u)",
+      'const f = fetch;', 'run(fetch)', 'const { x } = { fetch }; ', 'export default fetch', 'const g = (fetch);', 'x = fetch\n',
+    ]) expect(networkUse(src), src).not.toEqual([]);
+    for (const src of [
+      'const prefetch = 1;', 'prefetch(x)', 'fetchSomething(1)', 'const fetchCount = 2;', 'obj.fetch(x)', 'ledger.fetch_all()',
+      '// fetch( or globalThis.fetch in a comment', '/* const f = fetch; */', "const s = 'could not fetch the data';",
+      'const t = `retry fetch later`;', 'const $fetch = 1;', 'refetch();', 'fetch_all();', 'myglobalThis.fetchIt();',
+    ]) expect(networkUse(src), src).toEqual([]);
   });
 
   it('src/ has no fetch( and imports none of node:http, https, net, dns, tls, dgram', () => {
@@ -252,6 +268,12 @@ describe('GitHub workflows (cannot run here: parsed and cross-checked instead)',
   let ci: ReturnType<typeof wf>;
   let release: ReturnType<typeof wf>;
   beforeAll(() => { ci = wf('ci.yml'); release = wf('release.yml'); });
+  it('ci runs on pushes to main AND master, and on pull requests', () => {
+    const on = ci.on as { push: { branches: string[] }; pull_request: unknown };
+    expect([...on.push.branches].sort()).toEqual(['main', 'master']);
+    expect('pull_request' in on).toBe(true);
+  });
+
   it('parse as YAML with jobs', () => {
     expect(Object.keys(ci.jobs)).toEqual(['test', 'floor']);
     expect(Object.keys(release.jobs)).toEqual(['publish']);
