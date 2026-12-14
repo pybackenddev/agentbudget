@@ -18,3 +18,4 @@ Notes:
 - `opencode-events.json` keys other than `_comment`/`pinned` are one example per shape; the
   `costBearingAssistantMessage` mirrors the stored assistant session message, the
   `costBearingEvent` mirrors the live `session.step.ended` event.
+- `opencode-events.json` also has `usageRecordedEvent` (shape of `session.usage.recorded`, Task 8) and `usageUpdatedEvent` (`session.usage.updated`, used only to prove it is NOT summed). Field names are from the pinned `.d.ts`; ids and values are invented.
