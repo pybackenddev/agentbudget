@@ -18,6 +18,8 @@ export const MIGRATIONS: string[] = [
    );
    CREATE INDEX idx_snapshots_agent_kind_ts ON snapshots(agent, kind, ts);
    CREATE INDEX idx_snapshots_session_ts ON snapshots(session_id, ts);`,
+  // v2: per-session lookups (newest row / baseline of one session) without walking every row of the agent+kind.
+  `CREATE INDEX IF NOT EXISTS idx_snapshots_agent_kind_session_ts ON snapshots(agent, kind, session_id, ts);`,
 ];
 
 function userVersion(db: Db): number {

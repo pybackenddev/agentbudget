@@ -31,13 +31,13 @@ afterEach(() => {
 });
 
 describe('ledger', () => {
-  it('opens a fresh db at user_version 1 with the snapshots table', () => {
+  it('opens a fresh db at user_version 2 with the snapshots table', () => {
     const { l, path } = fresh();
     l.close();
     ledgers.length = 0;
     const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
     const raw = new DatabaseSync(path);
-    expect((raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(1);
+    expect((raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(2);
     const t = raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='snapshots'").all();
     expect(t).toHaveLength(1);
     raw.close();

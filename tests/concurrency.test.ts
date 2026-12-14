@@ -29,7 +29,7 @@ describe('concurrency', () => {
     l.close();
   }, 120_000);
 
-  it('6 processes opening a fresh db simultaneously all succeed and user_version is 1', async () => {
+  it('6 processes opening a fresh db simultaneously all succeed and user_version is 2', async () => {
     const d = tmpDb();
     cleanups.push(d.cleanup);
     const rs = await Promise.all(Array.from({ length: 6 }, (_, i) =>
@@ -37,7 +37,7 @@ describe('concurrency', () => {
     expect(rs.map((r) => r.code)).toEqual([0, 0, 0, 0, 0, 0]);
     const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
     const raw = new DatabaseSync(d.path);
-    expect((raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(1);
+    expect((raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(2);
     raw.close();
   });
 

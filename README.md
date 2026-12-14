@@ -204,7 +204,7 @@ What it does:
 
 See the OpenCode numbers any time with `agent-budget forecast --agent opencode` (add `--line` or `--json`). OpenCode has no 5-hour or 7-day plan windows here, so you get session and daily dollar figures, and only a forecast against `budgets` you set.
 
-**The cost sum is unverified.** That `session.step.ended` plus `session.usage.recorded` add up to OpenCode's true spend (no overlap, no gap) has not been checked against a live priced session, and the dollar unit is likewise unconfirmed (local OpenCode data had only zero costs). The total also restarts from 0 if the plugin process restarts mid-session. Treat OpenCode figures as estimates until that check is done. The live check of the plugin is pending a human (see [Status](#status-what-is-verified)).
+**The cost sum is unverified.** That `session.step.ended` plus `session.usage.recorded` add up to OpenCode's true spend (no overlap, no gap) has not been checked against a live priced session, and the dollar unit is likewise unconfirmed (local OpenCode data had only zero costs). After a plugin restart the session's reported total restarts from 0, but agent-budget treats any drop as a restart, so the session and daily totals keep counting up and never go down. Treat OpenCode figures as estimates until that check is done. The live check of the plugin is pending a human (see [Status](#status-what-is-verified)).
 
 Requirements and known limitations of the plugin:
 

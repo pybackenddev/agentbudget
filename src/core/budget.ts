@@ -59,12 +59,13 @@ function sessionItem(l: Ledger, agent: Agent, cfg: Config, now: number, q: Query
   const row = sessionRow(l, agent, q, now);
   if (!row || row.sessionId === null || row.costUsd === null) return null;
   const limit = cfg.budgets.sessionUsd ?? null;
-  const points = l
-    .recent({ agent, kind: 'session-cost', sessionId: row.sessionId, limit: PLAN_ROWS })
-    .flatMap((r) => (r.costUsd === null ? [] : [{ ts: r.ts, value: r.costUsd }]));
+  // restart-aware cumulative total: a plugin restart (stored total drops) must not lower the session's spend
+  const series = l.sessionCostSeries(agent, row.sessionId);
+  const used = series[series.length - 1]?.value ?? row.costUsd;
+  const points = series.slice(-PLAN_ROWS);
   return {
-    agent, scope: 'session', unit: 'usd', used: row.costUsd, limit,
-    remaining: limit === null ? null : Math.max(0, limit - row.costUsd),
+    agent, scope: 'session', unit: 'usd', used, limit,
+    remaining: limit === null ? null : Math.max(0, limit - used),
     resetsAt: null, hardCap: cfg.hardCaps.sessionUsd ?? null,
     forecast: limit === null ? null : forecastDollars(points, { limit, nowSec: now, periodEndSec: null }),
     asOf: row.ts,

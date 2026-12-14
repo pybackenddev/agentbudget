@@ -14,8 +14,13 @@ export interface Ledger {
   insert(s: NewSnapshot): boolean;
   /** With `limit`: the NEWEST N rows, returned ts ascending. */
   recent(q: RecentQuery): Snapshot[];
-  /** Cumulative $ today, one point per `session-cost` row ONLY. */
+  /** Cumulative $ today, one point per `session-cost` row ONLY. Per session: increments since its last pre-today row; restarts add on top. */
   dailyCostSeries(agent: Agent | undefined, dayStartTs: number): Point[];
+  /**
+   * One session's cumulative spend over time (oldest first). A decrease in the stored total is a counter restart:
+   * the previous peak is kept and the new segment added on top, so the series never goes down.
+   */
+  sessionCostSeries(agent: Agent, sessionId: string): Point[];
   close(): void;
 }
 
@@ -94,30 +99,59 @@ function recent(db: Db, q: RecentQuery): Snapshot[] {
   return rows.reverse().map(toSnapshot);
 }
 
+const AGENTS: readonly Agent[] = ['claude-code', 'opencode'];
+const ROW_OK = `kind='session-cost' AND session_id IS NOT NULL AND cost_usd IS NOT NULL`;
+
+/** Today's session-cost rows: served by idx_snapshots_agent_kind_ts (agent IN probes, kind, ts range). Args: agent, agent, dayStart. */
+export const DAILY_TODAY_SQL =
+  `SELECT ts, agent, session_id, cost_usd FROM snapshots WHERE ${ROW_OK} AND agent IN (?,?) AND ts>=? ORDER BY ts, id`;
+/** One session's last cost before today: idx_snapshots_session_ts probe, newest first, LIMIT 1. Args: agent, session, dayStart. */
+export const DAILY_BASELINE_SQL =
+  `SELECT cost_usd FROM snapshots WHERE ${ROW_OK} AND agent=? AND session_id=? AND ts<? ORDER BY ts DESC, id DESC LIMIT 1`;
+/** All of one session's cost rows, oldest first. Args: agent, session. */
+export const SESSION_ROWS_SQL =
+  `SELECT ts, cost_usd FROM snapshots WHERE ${ROW_OK} AND agent=? AND session_id=? ORDER BY ts, id`;
+
+/**
+ * How much spend a cumulative-cost row adds on top of the previous row of its session. A decrease means the
+ * counter restarted (OpenCode's plugin accumulator restarts at 0 on a plugin restart; Claude's total is
+ * monotonic and never takes this branch): the new segment's value is all new spend, on top of the old peak.
+ */
+function increment(prev: number, cost: number): number {
+  return cost >= prev ? cost - prev : cost;
+}
+
 function dailyCostSeries(db: Db, agent: Agent | undefined, dayStartTs: number): Point[] {
-  const a = agent ? ' AND agent=?' : '';
-  const extra = agent ? [agent] : [];
-  const base = db.prepare(
-    `SELECT agent, session_id, cost_usd FROM snapshots WHERE kind='session-cost' AND session_id IS NOT NULL
-     AND cost_usd IS NOT NULL AND ts<?${a} ORDER BY ts, id`,
-  ).all(dayStartTs, ...extra) as Row[];
-  const baseline = new Map<string, number>();
-  for (const r of base) baseline.set(`${r.agent}\u0000${r.session_id}`, r.cost_usd as number);
-  const today = db.prepare(
-    `SELECT ts, agent, session_id, cost_usd FROM snapshots WHERE kind='session-cost' AND session_id IS NOT NULL
-     AND cost_usd IS NOT NULL AND ts>=?${a} ORDER BY ts, id`,
-  ).all(dayStartTs, ...extra) as Row[];
-  const contrib = new Map<string, number>();
+  const agents = agent ? [agent, agent] : [AGENTS[0]!, AGENTS[1]!];
+  const today = db.prepare(DAILY_TODAY_SQL).all(...agents, dayStartTs) as Row[];
+  const baseStmt = db.prepare(DAILY_BASELINE_SQL);
+  const prev = new Map<string, number>();
   let total = 0;
   const out: Point[] = [];
   for (const r of today) {
     const key = `${r.agent}\u0000${r.session_id}`;
-    const c = Math.max(0, (r.cost_usd as number) - (baseline.get(key) ?? 0));
-    total += c - (contrib.get(key) ?? 0);
-    contrib.set(key, c);
+    if (!prev.has(key)) {
+      const b = baseStmt.get(r.agent as string, r.session_id as string, dayStartTs) as Row | undefined;
+      prev.set(key, (b?.cost_usd as number | undefined) ?? 0); // only sessions seen today need a baseline
+    }
+    const cost = r.cost_usd as number;
+    total += increment(prev.get(key)!, cost);
+    prev.set(key, cost);
     out.push({ ts: r.ts as number, value: total });
   }
   return out;
+}
+
+function sessionCostSeries(db: Db, agent: Agent, sessionId: string): Point[] {
+  const rows = db.prepare(SESSION_ROWS_SQL).all(agent, sessionId) as Row[];
+  let prev = 0;
+  let total = 0;
+  return rows.map((r) => {
+    const cost = r.cost_usd as number;
+    total += increment(prev, cost);
+    prev = cost;
+    return { ts: r.ts as number, value: total };
+  });
 }
 
 function sleepMs(ms: number): void {
@@ -182,6 +216,7 @@ export function openLedger(path: string = defaultDbPath(), opts: { busyMs?: numb
     },
     recent: (q) => recent(db, q),
     dailyCostSeries: (agent, dayStartTs) => dailyCostSeries(db, agent, dayStartTs),
+    sessionCostSeries: (agent, sessionId) => sessionCostSeries(db, agent, sessionId),
     close: () => db.close(),
   };
 }
