@@ -3,6 +3,15 @@
   "version": "0.1.0",
   "description": "Budget awareness for coding agents (Claude Code, OpenCode)",
   "license": "MIT",
+  "keywords": [
+    "claude-code",
+    "opencode",
+    "budget",
+    "forecast",
+    "statusline",
+    "mcp",
+    "agents"
+  ],
   "type": "module",
   "bin": {
     "agent-budget": "dist/cli.js"
