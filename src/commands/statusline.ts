@@ -2,10 +2,9 @@ import { runChained } from '../core/chain.js';
 import { nowSec } from '../core/clock.js';
 import { defaultDbPath, openLedger } from '../core/ledger.js';
 import { logError, runGuarded } from '../core/log.js';
-import { readState } from '../core/settings.js';
+import { isOurCommand, readState } from '../core/settings.js';
 import { compactLine, ingestStatusline, parseStatusline, type ParsedStatusline } from '../core/statusline.js';
 import type { CommandFn, Io } from '../io.js';
-import { OUR_COMMAND_RE } from '../meta.js';
 
 function ingest(p: ParsedStatusline, io: Io): void {
   const l = openLedger(defaultDbPath(io.env));
@@ -16,10 +15,14 @@ function ingest(p: ParsedStatusline, io: Io): void {
   }
 }
 
-/** The user's original statusline command from install.json; never one of ours (would recurse). */
+/**
+ * The user's original statusline command from install.json, for THIS settings.json only (readState is keyed
+ * by the settings path resolved from CLAUDE_CONFIG_DIR/HOME); never one of ours (would recurse).
+ */
 function previousCommand(io: Io): string | null {
-  const c = readState(io.env)?.previousStatusLine?.command;
-  return c && !OUR_COMMAND_RE.test(c) ? c : null;
+  const st = readState(io.env);
+  const c = st?.previousStatusLine?.command;
+  return c && !isOurCommand(c, st) ? c : null;
 }
 
 /** --chain: record first (failures only logged), then show the user's own statusline, else our compact line. */

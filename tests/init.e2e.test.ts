@@ -39,6 +39,10 @@ function put(s: Scratch, content: unknown): string {
   writeFileSync(s.settings, text);
   return text;
 }
+/** This scratch's entry in install.json (keyed by settings path), or undefined. */
+function stateOf(s: Scratch, settings = s.settings): any {
+  return existsSync(s.state) ? JSON.parse(readFileSync(s.state, 'utf8')).installs?.[settings] : undefined;
+}
 const read = (s: Scratch): any => JSON.parse(readFileSync(s.settings, 'utf8'));
 const baks = (s: Scratch): string[] => (existsSync(s.claude) ? readdirSync(s.claude).filter((f) => f.includes('.agent-budget-bak-')) : []);
 const init = (s: Scratch, ...args: string[]) => runCli(['init', ...args], { env: s.env });
@@ -107,7 +111,7 @@ describe('init / uninstall e2e', () => {
     expect(second.stdout).toMatch(/already installed/);
     expect(baks(s).length).toBe(nBak);
     expect(readFileSync(s.settings, 'utf8')).toBe(afterFirst);
-    expect(JSON.parse(readFileSync(s.state, 'utf8')).previousStatusLine).toEqual(prev);
+    expect(stateOf(s).previousStatusLine).toEqual(prev);
     expect(read(s).statusLine.command).toMatch(/statusline --chain$/);
   });
 
@@ -116,17 +120,112 @@ describe('init / uninstall e2e', () => {
     await init(s, '--dry-run');
     expect(existsSync(s.state)).toBe(false);
     await init(s);
-    const st = JSON.parse(readFileSync(s.state, 'utf8'));
+    const st = stateOf(s);
     expect(st).toMatchObject({ version: 1, previousStatusLine: null, backupPath: null, installedAt: NOW });
+  });
+
+  it('a foreign `dist/cli.js` statusLine without a statusline arg is chained (saved + wrapped), never silently replaced', async () => {
+    const s = scratch();
+    const prev = { type: 'command', command: 'node ~/ccstatus/dist/cli.js' };
+    put(s, { statusLine: prev });
+    expect((await init(s)).code).toBe(0);
+    expect(read(s).statusLine.command).toMatch(/statusline --chain$/);
+    expect(stateOf(s).previousStatusLine).toEqual(prev);
+    expect((await runCli(['uninstall'], { env: s.env })).code).toBe(0);
+    expect(read(s).statusLine).toEqual(prev);
+  });
+
+  it('a foreign `dist/cli.js hook` and statusline are never rewritten or removed by init/uninstall', async () => {
+    const s = scratch();
+    const orig = {
+      statusLine: { type: 'command', command: 'node /x/othertool/dist/cli.js statusline' },
+      hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'node /x/othertool/dist/cli.js hook', timeout: 7 }] }] },
+    };
+    put(s, orig);
+    expect((await init(s)).code).toBe(0);
+    const j = read(s);
+    expect(j.hooks.UserPromptSubmit[0]).toEqual(orig.hooks.UserPromptSubmit[0]);
+    expect(j.hooks.UserPromptSubmit).toHaveLength(2);
+    expect(stateOf(s).previousStatusLine).toEqual(orig.statusLine);
+    expect((await runCli(['uninstall'], { env: s.env })).code).toBe(0);
+    expect(read(s)).toEqual(orig);
+    // uninstall on foreign entries with no install at all changes nothing
+    const s2 = scratch();
+    const txt = put(s2, orig);
+    const r = await runCli(['uninstall'], { env: s2.env });
+    expect(r.code).toBe(0);
+    expect(readFileSync(s2.settings, 'utf8')).toBe(txt);
+  });
+
+  it('two Claude config dirs (A then B) keep separate state: init, chain and uninstall never cross over', async () => {
+    const a = scratch();
+    const b: Scratch = { ...a, claude: join(a.dir, 'claudeB'), settings: join(a.dir, 'claudeB', 'settings.json'), env: { ...a.env, CLAUDE_CONFIG_DIR: join(a.dir, 'claudeB') } };
+    const prevA = { type: 'command', command: "printf 'LINE-A'" };
+    const prevB = { type: 'command', command: "printf 'LINE-B'" };
+    put(a, { statusLine: prevA });
+    put(b, { statusLine: prevB });
+    expect((await init(a)).code).toBe(0);
+    expect((await init(b)).code).toBe(0);
+    expect(stateOf(a).previousStatusLine).toEqual(prevA);
+    expect(stateOf(a, b.settings).previousStatusLine).toEqual(prevB);
+    expect((await runInstalled(a, FULL)).stdout).toBe('LINE-A');
+    expect((await runInstalled(b, FULL)).stdout).toBe('LINE-B');
+    // uninstall B restores B's line and leaves A's install intact
+    expect((await runCli(['uninstall'], { env: b.env })).code).toBe(0);
+    expect(read(b).statusLine).toEqual(prevB);
+    expect(stateOf(a)).toBeDefined();
+    expect((await runInstalled(a, FULL)).stdout).toBe('LINE-A');
+    expect((await runCli(['uninstall'], { env: a.env })).code).toBe(0);
+    expect(read(a).statusLine).toEqual(prevA);
+    expect(existsSync(a.state)).toBe(false);
+  });
+
+  it('a dir with no entry of its own never chains another dir\'s command (falls back to compactLine)', async () => {
+    const a = scratch();
+    const b: Scratch = { ...a, claude: join(a.dir, 'claudeB'), settings: join(a.dir, 'claudeB', 'settings.json'), env: { ...a.env, CLAUDE_CONFIG_DIR: join(a.dir, 'claudeB') } };
+    put(a, { statusLine: { type: 'command', command: "printf 'LINE-A'" } });
+    await init(a);
+    // B points at our --chain command (copied) but was never installed itself
+    put(b, { statusLine: { type: 'command', command: read(a).statusLine.command } });
+    const r = await runInstalled(b, FULL);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toBe(compactLine(parseStatusline(FULL)!) + '\n');
+  });
+
+  it('init refuses (exit 1, nothing written) when settings.json changes between read and write', async () => {
+    // Drive main() in-process with an Io whose stdout hook edits the file after planning has been read.
+    const { main } = await import('../src/cli.js');
+    const { fakeIo } = await import('./helpers.js');
+    const s = scratch();
+    put(s, { keep: 1 });
+    const io = fakeIo('', s.env);
+    let tampered = false;
+    const orig = io.stdout;
+    io.stdout = (t: string) => { // report() prints the plan before applyPlan runs
+      orig(t);
+      if (!tampered) { tampered = true; writeFileSync(s.settings, '{"keep":1,"edited":"meanwhile"}'); }
+    };
+    const argv1 = process.argv[1];
+    process.argv[1] = join(resolve(import.meta.dirname, '..'), 'dist', 'cli.js'); // init derives cliPath from argv[1]
+    try {
+      expect(await main(['init'], io)).toBe(1);
+    } finally {
+      process.argv[1] = argv1!;
+    }
+    expect(io.err).toMatch(/changed since it was read/);
+    expect(readFileSync(s.settings, 'utf8')).toBe('{"keep":1,"edited":"meanwhile"}');
+    expect(baks(s)).toEqual([]);
+    expect(existsSync(s.state)).toBe(false);
   });
 
   it('a cliPath containing /_npx/ without --yes: exit 1, nothing written; with --yes proceeds', async () => {
     const s = scratch();
     const root = resolve(import.meta.dirname, '..');
-    const fake = join(s.dir, '_npx', 'abc123');
+    const fake = join(s.dir, '_npx', 'abc123', 'node_modules', 'agent-budget');
     mkdirSync(fake, { recursive: true });
     cpSync(join(root, 'dist'), join(fake, 'dist'), { recursive: true });
     symlinkSync(join(root, 'node_modules'), join(fake, 'node_modules'));
+    expect(fake).toContain('/_npx/');
     const run = (...a: string[]) => new Promise<{ code: number; stdout: string; stderr: string }>((res, rej) => {
       const c = spawn(process.execPath, [join(fake, 'dist', 'cli.js'), 'init', ...a], { env: { PATH: process.env.PATH, ...s.env } });
       let stdout = ''; let stderr = '';
@@ -152,7 +251,7 @@ describe('init / uninstall e2e', () => {
     expect(readFileSync(join(s.claude, bak!)).equals(Buffer.from(orig))).toBe(true);
     expect(bak).toBe(`settings.json.agent-budget-bak-${NOW}`);
     expect(readFileSync(s.settings, 'utf8')).not.toBe(orig);
-    expect(JSON.parse(readFileSync(s.state, 'utf8')).backupPath).toBe(join(s.claude, bak!));
+    expect(stateOf(s).backupPath).toBe(join(s.claude, bak!));
   });
 
   it('uninstall is dispatched: "agent-budget uninstall" exits 0 (not module-not-found)', async () => {
@@ -200,7 +299,7 @@ describe('init / uninstall e2e', () => {
   it('statusLine present but hooks key missing/null → hooks added without touching statusLine', async () => {
     for (const hooks of [undefined, null]) {
       const s = scratch();
-      const ours = { type: 'command', command: 'node "/x/dist/cli.js" statusline' };
+      const ours = { type: 'command', command: 'node "/x/agent-budget/dist/cli.js" statusline' };
       put(s, { statusLine: ours, ...(hooks === null ? { hooks } : {}) });
       expect((await init(s, '--no-statusline')).code).toBe(0);
       const j = read(s);
@@ -335,7 +434,7 @@ describe('statusline --chain e2e', () => {
   it('a hand-edited install.json pointing at our own command is never executed (no recursion)', async () => {
     const s = await chained("printf 'USER-LINE'");
     const st = JSON.parse(readFileSync(s.state, 'utf8'));
-    st.previousStatusLine.command = read(s).statusLine.command;
+    st.installs[s.settings].previousStatusLine.command = read(s).statusLine.command;
     writeFileSync(s.state, JSON.stringify(st));
     const r = await runInstalled(s, FULL);
     expect([r.code, r.stdout]).toEqual([0, fallback]);

@@ -8,7 +8,7 @@ import {
   type InstallState, type Mode,
 } from '../src/core/settings.js';
 
-const CLI = '/x/dist/cli.js';
+const CLI = '/x/agent-budget/dist/cli.js';
 const OUR_STATUS = `node "${CLI}" statusline`;
 const OUR_HOOK = `node "${CLI}" hook`;
 const base = { cliPath: CLI, mode: 'compact' as Mode, nowSec: 1000, statusline: true, hook: true, state: null as InstallState | null };
@@ -74,27 +74,81 @@ describe('planInstall', () => {
   it('already-ours statusLine with a different cliPath, state {previousStatusLine: X} → command updated, previous still X', () => {
     const X = { type: 'command', command: 'my-line.sh' };
     const state: InstallState = { version: 1, previousStatusLine: X, backupPath: null, installedAt: 5 };
-    const cur = { statusLine: { type: 'command', command: 'node "/old/dist/cli.js" statusline --chain' } };
-    const p = planInstall(cur, { ...base, cliPath: '/new/dist/cli.js', mode: 'chain', state });
+    const cur = { statusLine: { type: 'command', command: 'node "/old/agent-budget/dist/cli.js" statusline --chain' } };
+    const p = planInstall(cur, { ...base, cliPath: '/new/agent-budget/dist/cli.js', mode: 'chain', state });
     expect(p.changed).toBe(true);
-    expect((p.next.statusLine as { command: string }).command).toBe('node "/new/dist/cli.js" statusline --chain');
+    expect((p.next.statusLine as { command: string }).command).toBe('node "/new/agent-budget/dist/cli.js" statusline --chain');
     expect(p.state!.previousStatusLine).toEqual(X);
     expect(p.state!.installedAt).toBe(5);
   });
 
   it('updates the command of our hook entry in place when cliPath moved', () => {
-    const cur = { hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'node "/old/dist/cli.js" hook', timeout: 5 }] }] } };
+    const cur = { hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'node "/old/agent-budget/dist/cli.js" hook', timeout: 5 }] }] } };
     const p = planInstall(cur, base);
     const ups = (p.next.hooks as typeof cur.hooks).UserPromptSubmit;
     expect(ups).toHaveLength(1);
     expect(ups[0]!.hooks[0]!.command).toBe(OUR_HOOK);
   });
 
-  it('OUR_COMMAND_RE table', () => {
-    for (const c of ['agent-budget statusline', 'node "/x/dist/cli.js" statusline --chain', 'node "/x/agent-budget-v1/dist/cli.js" hook']) {
-      expect(OUR_COMMAND_RE.test(c), c).toBe(true);
+  it('OUR_COMMAND_RE table (precise, anchored): ours match, foreign and composite commands do not', () => {
+    const ours = [
+      'agent-budget statusline', 'agent-budget statusline --silent', 'agent-budget hook',
+      'node "/x/agent-budget/dist/cli.js" statusline --chain',
+      'node "/x/agent-budget-v1/dist/cli.js" hook',
+      'node "/usr/lib/node_modules/agent-budget/dist/cli.js" statusline --silent',
+      'node "/h/.npm/_npx/ab12/node_modules/agent-budget/dist/cli.js" hook',
+      'node "/a b/\\$HOME/\\"q\\"/agent-budget/dist/cli.js" statusline',
+    ];
+    for (const c of ours) expect(OUR_COMMAND_RE.test(c), c).toBe(true);
+    const foreign = [
+      'ccusage statusline', 'node /other/thing.js hook',
+      'node /other/dist/cli.js hook', 'node /other/dist/cli.js statusline',
+      'node "/x/othertool/dist/cli.js" hook', 'node ~/tools/othertool/dist/cli.js statusline',
+      'node "/x/othertool/dist/cli.js"',
+      'ccusage statusline; agent-budget statusline --silent',
+      'agent-budget statusline --silent | tee /tmp/x',
+      'node "/x/agent-budget/dist/cli.js" statusline; rm -rf ~',
+      'node "/x/agent-budget/dist/cli.js" statusline --evil',
+      'echo node "/x/agent-budget/dist/cli.js" hook',
+      'node "/x/agent-budget/dist/cli.js" snapshot --agent claude-code',
+      'node "/x/agent-budget-extras/lib/cli.js" hook',
+    ];
+    for (const c of foreign) expect(OUR_COMMAND_RE.test(c), c).toBe(false);
+  });
+
+  it('a foreign `dist/cli.js hook` is preserved verbatim; ours is appended alongside, never rewritten', () => {
+    for (const fc of ['node /other/dist/cli.js hook', 'node "/x/othertool/dist/cli.js" hook', 'ccusage hook; agent-budget hook']) {
+      const foreign = { hooks: [{ type: 'command', command: fc, timeout: 9 }] };
+      const p = planInstall({ hooks: { UserPromptSubmit: [clone(foreign)] } }, base);
+      const ups = (p.next.hooks as { UserPromptSubmit: unknown[] }).UserPromptSubmit;
+      expect(ups, fc).toHaveLength(2);
+      expect(ups[0]).toEqual(foreign);
+      expect((ups[1] as typeof foreign).hooks[0]!.command).toBe(OUR_HOOK);
+      const un = planUninstall(p.next, p.state);
+      expect(un.next, fc).toEqual({ hooks: { UserPromptSubmit: [foreign] } });
     }
-    for (const c of ['ccusage statusline', 'node /other/thing.js hook']) expect(OUR_COMMAND_RE.test(c), c).toBe(false);
+  });
+
+  it('a foreign `dist/cli.js statusline` (or composite) statusLine is saved as previousStatusLine and chained, not replaced', () => {
+    for (const fc of ['node /x/othertool/dist/cli.js statusline', 'node ~/ccstatus/dist/cli.js', 'ccusage statusline; agent-budget statusline --silent']) {
+      const foreign = { type: 'command', command: fc };
+      const p = planInstall({ statusLine: clone(foreign) }, { ...base, mode: 'chain' });
+      expect(p.state!.previousStatusLine, fc).toEqual(foreign);
+      expect((p.next.statusLine as { command: string }).command).toBe(`${OUR_STATUS} --chain`);
+      const un = planUninstall(p.next, p.state);
+      expect(un.next, fc).toEqual({ statusLine: foreign });
+      // and uninstall without our install leaves it alone
+      expect(planUninstall({ statusLine: clone(foreign) }, null).changed, fc).toBe(false);
+    }
+  });
+
+  it('commands recorded in install.json (state.commands) are recognised as ours even if they no longer match the pattern', () => {
+    const odd = 'node "/opt/custom/cli.js" statusline --chain';
+    const state: InstallState = { version: 1, previousStatusLine: null, backupPath: null, installedAt: 1, commands: [odd] };
+    expect(planUninstall({ statusLine: { type: 'command', command: odd } }, state).next).toEqual({});
+    expect(planUninstall({ statusLine: { type: 'command', command: odd } }, null).changed).toBe(false);
+    const p = planInstall({}, base);
+    expect(p.state!.commands).toEqual([OUR_STATUS, OUR_HOOK]);
   });
 
   it('statusline:false → no statusLine entry; hook:false → no hooks entry', () => {
@@ -130,8 +184,8 @@ describe('planInstall', () => {
   });
 
   it('shell-escapes a cliPath with spaces, quotes and $ so the installed command stays one literal path', () => {
-    const p = planInstall({}, { ...base, cliPath: '/a b/$HOME/"q"/dist/cli.js' });
-    expect((p.next.statusLine as { command: string }).command).toBe('node "/a b/\\$HOME/\\"q\\"/dist/cli.js" statusline');
+    const p = planInstall({}, { ...base, cliPath: '/a b/$HOME/"q"/agent-budget/dist/cli.js' });
+    expect((p.next.statusLine as { command: string }).command).toBe('node "/a b/\\$HOME/\\"q\\"/agent-budget/dist/cli.js" statusline');
   });
 
   it('refuses a cliPath whose command would not be recognised as ours', () => {
@@ -216,13 +270,31 @@ describe('paths, state and applyPlan (scratch dir only)', () => {
     expect(statePath({ AGENT_BUDGET_CONFIG: '/cfg/c.json' })).toBe('/cfg/install.json');
   });
 
+  it('state is keyed per settings path: another config dir never reads, replaces or deletes this one\'s entry', () => {
+    const { dir, env } = scratch();
+    const envB: NodeJS.ProcessEnv = { ...env, CLAUDE_CONFIG_DIR: join(dir, 'claudeB') };
+    expect(statePath(envB)).toBe(statePath(env));
+    const a: InstallState = { version: 1, previousStatusLine: { type: 'command', command: 'A-line' }, backupPath: null, installedAt: 1 };
+    const b: InstallState = { version: 1, previousStatusLine: { type: 'command', command: 'B-line' }, backupPath: null, installedAt: 2 };
+    writeState(env, a);
+    expect(readState(envB)).toBeNull();
+    writeState(envB, b);
+    expect(readState(env)).toEqual(a);
+    expect(readState(envB)).toEqual(b);
+    writeState(envB, null);
+    expect(readState(env)).toEqual(a);
+    expect(readState(envB)).toBeNull();
+    writeState(env, null);
+    expect(existsSync(statePath(env))).toBe(false);
+  });
+
   it('readState is null on missing/corrupt/invalid; writeState round-trips atomically and null deletes', () => {
     const { env } = scratch();
     expect(readState(env)).toBeNull();
     mkdirSync(join(statePath(env), '..'), { recursive: true });
     writeFileSync(statePath(env), '{not json');
     expect(readState(env)).toBeNull();
-    writeFileSync(statePath(env), JSON.stringify({ version: 1, previousStatusLine: { command: 5 }, backupPath: null, installedAt: 1 }));
+    writeFileSync(statePath(env), JSON.stringify({ version: 1, installs: { [settingsPath(env)]: { version: 1, previousStatusLine: { command: 5 }, backupPath: null, installedAt: 1 } } }));
     expect(readState(env)).toBeNull();
     const s: InstallState = { version: 1, previousStatusLine: { type: 'command', command: 'x', padding: 1 }, backupPath: '/b', installedAt: 9 };
     writeState(env, s);
@@ -279,17 +351,42 @@ describe('paths, state and applyPlan (scratch dir only)', () => {
     expect(JSON.parse(readFileSync(real, 'utf8')).statusLine.command).toBe(OUR_STATUS);
   });
 
-  it('applyPlan aborts without touching the file when the backup cannot be written', () => {
+  it('applyPlan aborts without touching the file when the backup itself cannot be written', () => {
     const { file } = scratch();
     mkdirSync(join(file, '..'), { recursive: true });
     writeFileSync(file, '{"orig":1}');
-    chmodSync(file, 0o000); // unreadable: the backup copy fails, the write must never happen
-    try {
-      expect(() => applyPlan(file, planInstall({ orig: 1 }, base), { nowSec: 5 })).toThrow();
-    } finally {
-      chmodSync(file, 0o600);
-    }
+    // A directory squats on every backup name applyPlan will try: open('wx') fails with EISDIR/EEXIST-like
+    // errors that are not retryable (works as root too, unlike chmod tricks).
+    const squat = `${file}.agent-budget-bak-5`;
+    mkdirSync(squat);
+    for (let i = 1; i < 1001; i++) mkdirSync(`${squat}-${i}`);
+    expect(() => applyPlan(file, planInstall({ orig: 1 }, base), { nowSec: 5 })).toThrow();
     expect(readFileSync(file, 'utf8')).toBe('{"orig":1}');
+    expect(readdirSync(join(file, '..')).filter((f) => !f.includes('.agent-budget-bak-5'))).toEqual(['settings.json']);
+  });
+
+  it('applyPlan refuses (no backup, nothing written) when the file changed between planning and applying', () => {
+    const { file } = scratch();
+    mkdirSync(join(file, '..'), { recursive: true });
+    const planned = '{"a":1}';
+    writeFileSync(file, planned);
+    const plan = planInstall(JSON.parse(planned), base);
+    const edited = '{"a":1,"userAdded":true}'; // e.g. the user or Claude Code saved in between
+    writeFileSync(file, edited);
+    expect(() => applyPlan(file, plan, { nowSec: 9, expected: Buffer.from(planned) })).toThrow(/changed since it was read/);
+    expect(readFileSync(file, 'utf8')).toBe(edited);
     expect(readdirSync(join(file, '..'))).toEqual(['settings.json']);
+  });
+
+  it('applyPlan refuses when the file appears (or disappears) after it was planned as missing (or present)', () => {
+    const { file } = scratch();
+    const plan = planInstall({}, base);
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, '{"late":1}');
+    expect(() => applyPlan(file, plan, { nowSec: 9, expected: null })).toThrow(/changed since it was read/);
+    expect(readFileSync(file, 'utf8')).toBe('{"late":1}');
+    rmSync(file);
+    expect(() => applyPlan(file, plan, { nowSec: 9, expected: Buffer.from('{}') })).toThrow(/changed since it was read/);
+    expect(existsSync(file)).toBe(false);
   });
 });

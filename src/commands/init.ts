@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { nowSec } from '../core/clock.js';
-import { applyPlan, planInstall, planUninstall, readState, settingsPath, writeState, type Mode, type Plan } from '../core/settings.js';
+import { applyPlan, isOurCommand, planInstall, planUninstall, readState, settingsPath, writeState, type InstallState, type Mode, type Plan } from '../core/settings.js';
 import type { CommandFn, Io } from '../io.js';
 
 const USAGE =
@@ -18,25 +18,28 @@ function parseFlags(args: string[], allowed: readonly string[]): Set<string> | n
 
 class UserError extends Error {}
 
-/** Read settings.json as an object. Missing → {}. Anything else that is not a JSON object is refused. */
-function readSettings(file: string): Record<string, unknown> {
-  if (!existsSync(file)) return {};
-  let text: string;
+/**
+ * Read settings.json as an object. Missing → {} with `bytes` null. Anything else that is not a JSON object is
+ * refused. `bytes` are the exact bytes the plan is built from; applyPlan re-checks the file against them.
+ */
+function readSettings(file: string): { settings: Record<string, unknown>; bytes: Buffer | null } {
+  if (!existsSync(file)) return { settings: {}, bytes: null };
+  let bytes: Buffer;
   try {
-    text = readFileSync(file, 'utf8');
+    bytes = readFileSync(file);
   } catch (e) {
     throw new UserError(`cannot read ${file}: ${e instanceof Error ? e.message : String(e)}. Nothing was changed.`);
   }
   let v: unknown;
   try {
-    v = JSON.parse(text);
+    v = JSON.parse(bytes.toString('utf8'));
   } catch (e) {
     throw new UserError(`${file} is not valid JSON (${e instanceof Error ? e.message : String(e)}). Fix or remove it, then re-run; nothing was changed.`);
   }
   if (typeof v !== 'object' || v === null || Array.isArray(v)) {
     throw new UserError(`${file} is not a JSON object (it is valid JSON, but a settings file must be { ... }). Nothing was changed.`);
   }
-  return v as Record<string, unknown>;
+  return { settings: v as Record<string, unknown>, bytes };
 }
 
 function cliPathOf(): string {
@@ -46,13 +49,11 @@ function cliPathOf(): string {
 }
 
 /** Existing mode if our statusLine is already installed, else chain when the user has one, else compact. */
-function pickMode(cur: Record<string, unknown>, flags: Set<string>): Mode {
+function pickMode(cur: Record<string, unknown>, flags: Set<string>, state: InstallState | null): Mode {
   if (flags.has('--silent')) return 'silent';
   if (flags.has('--chain')) return 'chain';
   const c = (cur.statusLine as { command?: unknown } | undefined)?.command;
-  if (typeof c === 'string' && /agent-budget|dist\/cli\.js/.test(c)) {
-    return /statusline\s+--silent\s*$/.test(c) ? 'silent' : /statusline\s+--chain\s*$/.test(c) ? 'chain' : 'compact';
-  }
+  if (isOurCommand(c, state)) return c.endsWith(' --silent') ? 'silent' : c.endsWith(' --chain') ? 'chain' : 'compact';
   return cur.statusLine === undefined || cur.statusLine === null ? 'compact' : 'chain';
 }
 
@@ -63,8 +64,8 @@ function report(io: Io, plan: Plan, dry: boolean, file: string, done: string): v
 }
 
 /** Backup + atomic write of settings, then install.json (only after settings succeeded). */
-function commitInstall(io: Io, file: string, plan: Plan, now: number): void {
-  const { backupPath } = applyPlan(file, plan, { nowSec: now });
+function commitInstall(io: Io, file: string, plan: Plan, o: { now: number; expected: Buffer | null }): void {
+  const { backupPath } = applyPlan(file, plan, { nowSec: o.now, expected: o.expected });
   try {
     writeState(io.env, { ...plan.state!, backupPath: backupPath ?? plan.state!.backupPath });
   } catch (e) {
@@ -91,15 +92,16 @@ export const runInit: CommandFn = async (args, io) => {
     );
     return 1;
   }
-  const current = readSettings(file);
+  const { settings: current, bytes } = readSettings(file);
   const now = nowSec(io.env);
+  const state = readState(io.env);
   const plan = planInstall(current, {
-    cliPath, mode: pickMode(current, flags), nowSec: now, statusline: !flags.has('--no-statusline'),
-    hook: !flags.has('--no-hook'), state: readState(io.env),
+    cliPath, mode: pickMode(current, flags, state), nowSec: now, statusline: !flags.has('--no-statusline'),
+    hook: !flags.has('--no-hook'), state,
   });
   report(io, plan, dry, file, `already installed (${file} unchanged)`);
   if (dry || !plan.changed) return 0;
-  commitInstall(io, file, plan, now);
+  commitInstall(io, file, plan, { now, expected: bytes });
   return 0;
 };
 
@@ -109,11 +111,12 @@ export const runUninstall: CommandFn = async (args, io) => {
   if (!flags) { io.stderr(USAGE); return 2; }
   const dry = flags.has('--dry-run');
   const file = settingsPath(io.env);
-  const plan = planUninstall(readSettings(file), readState(io.env));
+  const { settings, bytes } = readSettings(file);
+  const plan = planUninstall(settings, readState(io.env));
   report(io, plan, dry, file, 'nothing to uninstall (no agent-budget entries found)');
   if (dry) return 0;
   if (plan.changed) {
-    const { backupPath } = applyPlan(file, plan, { nowSec: nowSec(io.env) });
+    const { backupPath } = applyPlan(file, plan, { nowSec: nowSec(io.env), expected: bytes });
     if (backupPath) io.stdout(`backup: ${backupPath}\n`);
   }
   writeState(io.env, null);
