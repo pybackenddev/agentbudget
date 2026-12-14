@@ -5,6 +5,7 @@ import { realIo, type CommandFn, type Io } from './io.js';
 const COMMANDS: Record<string, () => Promise<{ default: CommandFn }>> = {
   statusline: () => import('./commands/statusline.js'),
   snapshot: () => import('./commands/snapshot.js'),
+  hook: () => import('./commands/hook.js'),
 };
 
 const USAGE = `usage: agent-budget <command> [options]\ncommands: ${Object.keys(COMMANDS).join(', ')}\n`;
