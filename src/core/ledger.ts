@@ -146,13 +146,13 @@ function enableWal(db: Db): void {
   if (mode.toLowerCase() !== 'wal') db.exec('PRAGMA journal_mode=WAL'); // WAL is persistent: switch once
 }
 
-function openDb(path: string): Db {
+function openDb(path: string, busyMs: number): Db {
   const Ctor = loadDatabaseSync();
   const db = new Ctor(path);
   try {
-    db.exec('PRAGMA busy_timeout=5000'); // FIRST: switching to WAL takes a lock
-    withBusyRetry(() => enableWal(db));
-    withBusyRetry(() => migrate(db));
+    db.exec(`PRAGMA busy_timeout=${Math.max(0, Math.floor(busyMs))}`); // FIRST: switching to WAL takes a lock
+    withBusyRetry(() => enableWal(db), busyMs);
+    withBusyRetry(() => migrate(db), busyMs);
     return db;
   } catch (e) {
     try { db.close(); } catch { /* ignore */ }
@@ -160,9 +160,17 @@ function openDb(path: string): Db {
   }
 }
 
-export function openLedger(path: string = defaultDbPath()): Ledger {
+export const DEFAULT_BUSY_MS = 5000;
+
+/**
+ * Open (creating and migrating if needed) the ledger.
+ *
+ * `busyMs` bounds how long open and later statements wait on another process's lock before throwing;
+ * latency-sensitive callers (the hook) pass a short deadline.
+ */
+export function openLedger(path: string = defaultDbPath(), opts: { busyMs?: number } = {}): Ledger {
   mkdirSync(dirname(path), { recursive: true });
-  const db = openDb(path);
+  const db = openDb(path, opts.busyMs ?? DEFAULT_BUSY_MS);
   return {
     insert(s) {
       try {

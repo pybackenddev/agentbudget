@@ -116,3 +116,22 @@ describe('ledger', () => {
     expect(() => l.insert(snap({ agent: 'bogus' as never }))).toThrow();
   });
 });
+
+describe('openLedger busy deadline', () => {
+  it('busyMs bounds how long open waits on an external lock, then throws', () => {
+    const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
+    const d = tmpDb();
+    try {
+      const raw = new DatabaseSync(d.path); // rollback-journal mode: EXCLUSIVE blocks readers
+      raw.exec('CREATE TABLE t(x)');
+      raw.exec('BEGIN EXCLUSIVE');
+      const t0 = Date.now();
+      expect(() => openLedger(d.path, { busyMs: 150 })).toThrow(/locked|busy/i);
+      expect(Date.now() - t0).toBeLessThan(2000);
+      raw.exec('ROLLBACK');
+      raw.close();
+    } finally {
+      d.cleanup();
+    }
+  });
+});
