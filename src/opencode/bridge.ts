@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { BIN_NAME } from '../meta.js';
 
 /** Runs `agent-budget <args>`; the plugin talks to the package ONLY through this CLI contract. */
 export type Run = (args: string[]) => Promise<{ code: number; stdout: string }>;
@@ -142,7 +143,7 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 
 function breachMessage(agent: string, scope: string, unit: unknown, used: number, cap: number): string {
   const f = (n: number): string => (unit === 'usd' ? `$${n.toFixed(2)}` : `${Math.round(n)}%`);
-  return `agent-budget: ${agent} ${SCOPE[scope] ?? scope} hard cap reached (${f(used)} used, cap ${f(cap)})`;
+  return `${BIN_NAME}: ${agent} ${SCOPE[scope] ?? scope} hard cap reached (${f(used)} used, cap ${f(cap)})`;
 }
 
 function findBreach(json: unknown): string | null {

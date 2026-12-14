@@ -13,7 +13,8 @@ export const NODE_FLOOR = '>=22.13';
  * Recognises EXACTLY the commands we install (single source of truth; consumers must not loosen it):
  *   `agent-budget statusline [--silent|--chain]`, `agent-budget hook` (optionally `npx [-y]`/path-prefixed), and
  *   `node "<path>/agent-budget<...>/dist/cli.js" statusline [--silent|--chain]` / `... hook`,
- *   where the double-quoted path (with \ " $ ` backslash-escaped) must contain an `agent-budget*` directory.
+ *   where the double-quoted path (with \ " $ ` backslash-escaped) must end in `<agent-budget*>/dist/cli.js`: the
+ *   directory that DIRECTLY contains `dist` is the package directory (`/x/agent-budget-notes/othertool/dist/cli.js` is not ours).
  * Anchored at both ends: composite commands (`ccusage statusline; agent-budget statusline`), other tools'
  * `dist/cli.js hook`, and `ccusage statusline` are NOT ours. Commands recorded in install.json are also ours
  * (see settings.ts isOurCommand).
@@ -21,10 +22,10 @@ export const NODE_FLOOR = '>=22.13';
 export const OUR_COMMAND_RE = ourCommandRe([BIN_NAME, 'agent-budget']);
 
 /** Build the anchored regex for the given command/directory names (the old working title stays recognised). */
-function ourCommandRe(names: string[]): RegExp {
+export function ourCommandRe(names: string[]): RegExp {
   const name = [...new Set(names)].map((n) => n.replace(/[.*+?^${}()|[\]\\\/-]/g, '\\$&')).join('|');
   return new RegExp(
-    `^(?:(?:npx (?:-y )?)?(?:\\S*\\/)?(?:${name})|node "(?:[^"\\\\]|\\\\.)*\\/(?:${name})[^"\\\\/]*\\/(?:[^"\\\\]|\\\\.)*dist\\/cli\\.js")` +
+    `^(?:(?:npx (?:-y )?)?(?:\\S*\\/)?(?:${name})|node "(?:[^"\\\\]|\\\\.)*\\/(?:${name})[^"\\\\/]*\\/dist\\/cli\\.js")` +
       ` (?:statusline(?: --(?:silent|chain))?|hook)$`,
   );
 }

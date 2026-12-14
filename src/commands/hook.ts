@@ -4,6 +4,7 @@ import { runHook } from '../core/hook.js';
 import { defaultDbPath, openLedger } from '../core/ledger.js';
 import { errorLogPath, runGuarded } from '../core/log.js';
 import type { CommandFn } from '../io.js';
+import { BIN_NAME } from '../meta.js';
 
 /** The hook is on every prompt: never wait long on a locked ledger, fail open instead. */
 export const HOOK_BUSY_MS = 750;
@@ -36,7 +37,7 @@ const hook: CommandFn = async (_args, io) => {
     { ctx: 'hook', env: io.env, onError: onFailure },
   );
   // The one fail-closed path (user opted into onFailure "block") must say why; fail-open stays silent.
-  if (failed && code === 2) io.stderr(`agent-budget: internal error, prompt blocked (onFailure is "block"). Details: ${errorLogPath(io.env)}\n`);
+  if (failed && code === 2) io.stderr(`${BIN_NAME}: internal error, prompt blocked (onFailure is "block"). Details: ${errorLogPath(io.env)}\n`);
   return code;
 };
 

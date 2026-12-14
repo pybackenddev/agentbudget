@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { planInstall, type Mode } from '../src/core/settings.js';
-import { BIN_NAME, NODE_FLOOR, OUR_COMMAND_RE, PKG_NAME, PKG_VERSION } from '../src/meta.js';
+import { BIN_NAME, NODE_FLOOR, OUR_COMMAND_RE, PKG_NAME, PKG_VERSION, ourCommandRe } from '../src/meta.js';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -131,6 +131,21 @@ describe('src/meta.ts (single source for name, version and command recognition)'
       const sl = (p.next.statusLine as { command: string }).command;
       expect(OUR_COMMAND_RE.test(sl), sl).toBe(true);
     }
+  });
+
+  it('a scoped name matches only when its own directory directly contains dist (`@scope/name` form)', () => {
+    const re = ourCommandRe(['@scope/tool', 'agent-budget']);
+    for (const c of [
+      'node "/usr/lib/node_modules/@scope/tool/dist/cli.js" hook',
+      'node "/h/.npm/_npx/ab/node_modules/@scope/tool/dist/cli.js" statusline --chain',
+      '@scope/tool hook', 'npx -y @scope/tool statusline',
+      'node "/x/agent-budget/dist/cli.js" hook',
+    ]) expect(re.test(c), c).toBe(true);
+    for (const c of [
+      'node "/usr/lib/node_modules/@scope/tool/other/dist/cli.js" hook',
+      'node "/usr/lib/node_modules/@scope/tool-notes/other/dist/cli.js" hook',
+      'node "/usr/lib/node_modules/@other/tool/dist/cli.js" hook',
+    ]) expect(re.test(c), c).toBe(false);
   });
 
   it('OUR_COMMAND_RE stays anchored: foreign and composite commands are not ours', () => {

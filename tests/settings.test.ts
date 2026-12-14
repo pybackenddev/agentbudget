@@ -98,6 +98,8 @@ describe('planInstall', () => {
       'node "/usr/lib/node_modules/agent-budget/dist/cli.js" statusline --silent',
       'node "/h/.npm/_npx/ab12/node_modules/agent-budget/dist/cli.js" hook',
       'node "/a b/\\$HOME/\\"q\\"/agent-budget/dist/cli.js" statusline',
+      'node "/home/u/agent-budget-notes/agent-budget/dist/cli.js" hook',
+      'node "/Users/me/My Tools/agent-budget-v1/dist/cli.js" statusline --silent',
     ];
     for (const c of ours) expect(OUR_COMMAND_RE.test(c), c).toBe(true);
     const foreign = [
@@ -112,6 +114,10 @@ describe('planInstall', () => {
       'echo node "/x/agent-budget/dist/cli.js" hook',
       'node "/x/agent-budget/dist/cli.js" snapshot --agent claude-code',
       'node "/x/agent-budget-extras/lib/cli.js" hook',
+      // the directory that DIRECTLY contains dist must be the package dir
+      'node "/home/u/agent-budget-notes/othertool/dist/cli.js" statusline',
+      'node "/home/u/agent-budget/node_modules/othertool/dist/cli.js" hook',
+      'node "/x/agent-budget/sub/dist/cli.js" statusline --chain',
     ];
     for (const c of foreign) expect(OUR_COMMAND_RE.test(c), c).toBe(false);
   });

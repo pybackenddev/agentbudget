@@ -2,6 +2,7 @@ import { findHardCapBreach, buildReport } from './budget.js';
 import type { Config } from './config.js';
 import { formatBudgetLine } from './format.js';
 import type { Ledger } from './ledger.js';
+import { BIN_NAME } from '../meta.js';
 
 export interface HookResult { exitCode: 0 | 2; stdout: string; stderr: string }
 
@@ -33,8 +34,8 @@ export function runHook(
   const report = buildReport(d.ledger, d.config, d.nowSec, { agent: 'claude-code', sessionId: ev.sessionId });
   const breach = findHardCapBreach(report);
   if (breach) {
-    const where = d.configPath ?? 'the agent-budget config';
-    return { exitCode: 2, stdout: '', stderr: `agent-budget: hard cap reached (${breach.message}). Raise or remove hardCaps in ${where} to continue.\n` };
+    const where = d.configPath ?? `the ${BIN_NAME} config`;
+    return { exitCode: 2, stdout: '', stderr: `${BIN_NAME}: hard cap reached (${breach.message}). Raise or remove hardCaps in ${where} to continue.\n` };
   }
   const line = formatBudgetLine(report, d.config.warnAtPercent);
   if (line === '') return ALLOW;

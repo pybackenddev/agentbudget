@@ -2,6 +2,7 @@ import { pathToFileURL } from 'node:url';
 import { realpathSync } from 'node:fs';
 import { logError } from './core/log.js';
 import { realIo, type CommandFn, type Io } from './io.js';
+import { BIN_NAME } from './meta.js';
 
 const COMMANDS: Record<string, () => Promise<{ default: CommandFn }>> = {
   statusline: () => import('./commands/statusline.js'),
@@ -21,7 +22,7 @@ const COMMANDS: Record<string, () => Promise<{ default: CommandFn }>> = {
  */
 const REPORTED = new Set(['init', 'uninstall', 'mcp', 'forecast', 'config']);
 
-const USAGE = `usage: agent-budget <command> [options]\ncommands: ${Object.keys(COMMANDS).join(', ')}\n`;
+const USAGE = `usage: ${BIN_NAME} <command> [options]\ncommands: ${Object.keys(COMMANDS).join(', ')}\n`;
 
 export async function main(argv: string[], io: Io): Promise<number> {
   const name = argv[0];
@@ -35,7 +36,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
     return await (await load()).default(argv.slice(1), io);
   } catch (e) {
     logError(e, name!, io.env);
-    io.stderr(`agent-budget ${name}: ${e instanceof Error ? e.message : String(e)}\n`);
+    io.stderr(`${BIN_NAME} ${name}: ${e instanceof Error ? e.message : String(e)}\n`);
     return 1;
   }
 }

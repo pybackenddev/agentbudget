@@ -2,10 +2,11 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { nowSec } from '../core/clock.js';
 import { applyPlan, isOurCommand, planInstall, planUninstall, readState, settingsPath, writeState, type InstallState, type Mode, type Plan } from '../core/settings.js';
 import type { CommandFn, Io } from '../io.js';
+import { BIN_NAME, PKG_NAME } from '../meta.js';
 
 const USAGE =
-  'usage: agent-budget init [--dry-run] [--silent | --chain | --no-statusline] [--no-hook] [--yes]\n' +
-  '       agent-budget uninstall [--dry-run]\n';
+  `usage: ${BIN_NAME} init [--dry-run] [--silent | --chain | --no-statusline] [--no-hook] [--yes]\n` +
+  `       ${BIN_NAME} uninstall [--dry-run]\n`;
 
 function parseFlags(args: string[], allowed: readonly string[]): Set<string> | null {
   const set = new Set<string>();
@@ -44,7 +45,7 @@ function readSettings(file: string): { settings: Record<string, unknown>; bytes:
 
 function cliPathOf(): string {
   const p = process.argv[1];
-  if (!p) throw new UserError('cannot determine the agent-budget CLI path (process.argv[1] is empty)');
+  if (!p) throw new UserError(`cannot determine the ${BIN_NAME} CLI path (process.argv[1] is empty)`);
   return realpathSync(p);
 }
 
@@ -87,8 +88,8 @@ export const runInit: CommandFn = async (args, io) => {
   const cliPath = cliPathOf();
   if (cliPath.includes('/_npx/') && !flags.has('--yes')) {
     io.stderr(
-      `agent-budget is running from the npx cache (${cliPath}), which can be evicted and would break the installed hooks.\n` +
-      'Install it globally first (npm i -g agent-budget) and run `agent-budget init`, or pass --yes to install anyway. Nothing was changed.\n',
+      `${BIN_NAME} is running from the npx cache (${cliPath}), which can be evicted and would break the installed hooks.\n` +
+      `Install it globally first (npm i -g ${PKG_NAME}) and run \`${BIN_NAME} init\`, or pass --yes to install anyway. Nothing was changed.\n`,
     );
     return 1;
   }
@@ -113,7 +114,7 @@ export const runUninstall: CommandFn = async (args, io) => {
   const file = settingsPath(io.env);
   const { settings, bytes } = readSettings(file);
   const plan = planUninstall(settings, readState(io.env));
-  report(io, plan, dry, file, 'nothing to uninstall (no agent-budget entries found)');
+  report(io, plan, dry, file, `nothing to uninstall (no ${BIN_NAME} entries found)`);
   if (dry) return 0;
   if (plan.changed) {
     const { backupPath } = applyPlan(file, plan, { nowSec: nowSec(io.env), expected: bytes });

@@ -3,9 +3,10 @@ import { defaultDbPath, openLedger } from '../core/ledger.js';
 import { runGuarded } from '../core/log.js';
 import type { Agent } from '../core/types.js';
 import type { CommandFn } from '../io.js';
+import { BIN_NAME } from '../meta.js';
 
 const USAGE =
-  'usage: agent-budget snapshot --agent <claude-code|opencode> --session <id> --cost <usd> [--input-tokens n] [--output-tokens n] [--model m]\n';
+  `usage: ${BIN_NAME} snapshot --agent <claude-code|opencode> --session <id> --cost <usd> [--input-tokens n] [--output-tokens n] [--model m]\n`;
 const AGENTS: readonly string[] = ['claude-code', 'opencode'];
 
 function flags(args: string[]): Map<string, string> | null {

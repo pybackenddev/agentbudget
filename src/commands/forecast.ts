@@ -6,8 +6,9 @@ import { defaultDbPath, openLedger } from '../core/ledger.js';
 import type { Agent } from '../core/types.js';
 import { forecastView } from '../core/views.js';
 import type { CommandFn } from '../io.js';
+import { BIN_NAME } from '../meta.js';
 
-const USAGE = 'usage: agent-budget forecast [--agent claude-code|opencode] [--json | --line]\n';
+const USAGE = `usage: ${BIN_NAME} forecast [--agent claude-code|opencode] [--json | --line]\n`;
 const AGENTS: readonly string[] = ['claude-code', 'opencode'];
 
 interface Opts { agent?: Agent; format: 'table' | 'json' | 'line' }
@@ -44,7 +45,7 @@ const forecast: CommandFn = async (args, io) => {
     return 2;
   }
   const { config, error } = loadConfig(io.env);
-  if (error) io.stderr(`agent-budget forecast: config error, using defaults (no hard caps or budgets): ${error}\n`);
+  if (error) io.stderr(`${BIN_NAME} forecast: config error, using defaults (no hard caps or budgets): ${error}\n`);
   const ledger = openLedger(defaultDbPath(io.env));
   let report;
   try {

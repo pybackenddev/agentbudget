@@ -1,8 +1,9 @@
 import type { BudgetItem, Report } from './budget.js';
 import { MIN_SAMPLES, MIN_SPAN_SEC } from './forecast.js';
+import { BIN_NAME } from '../meta.js';
 
 export const MAX_CONTEXT_CHARS = 10000;
-const PREFIX = '[agent-budget] ';
+const PREFIX = `[${BIN_NAME}] `;
 
 /** "2h10m", "45m", "<1m", "4d4h", "2h0m". Hours with minutes; days with hours. */
 export function formatDuration(sec: number): string {
