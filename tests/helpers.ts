@@ -51,3 +51,28 @@ export function runCli(
     child.stdin.end(o.stdin ?? '');
   });
 }
+
+type Ledger = import('../src/core/ledger.js').Ledger;
+type Agent = import('../src/core/types.js').Agent;
+
+/** Insert a plan-window row (claude-code unless overridden). */
+export function seedPlan(
+  l: Ledger,
+  ts: number,
+  w: { five?: [pct: number, resetsAt: number]; seven?: [pct: number, resetsAt: number] },
+  agent: Agent = 'claude-code',
+): void {
+  l.insert({
+    ts, agent, kind: 'plan-window', sessionId: null, model: null, costUsd: null, inputTokens: null, outputTokens: null,
+    fiveHourPct: w.five?.[0] ?? null, fiveHourResetsAt: w.five?.[1] ?? null,
+    sevenDayPct: w.seven?.[0] ?? null, sevenDayResetsAt: w.seven?.[1] ?? null,
+  });
+}
+
+/** Insert a session-cost row. */
+export function seedCost(l: Ledger, ts: number, sessionId: string, costUsd: number, agent: Agent = 'claude-code'): void {
+  l.insert({
+    ts, agent, kind: 'session-cost', sessionId, model: null, costUsd, inputTokens: null, outputTokens: null,
+    fiveHourPct: null, fiveHourResetsAt: null, sevenDayPct: null, sevenDayResetsAt: null,
+  });
+}
