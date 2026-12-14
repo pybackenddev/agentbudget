@@ -129,6 +129,15 @@ describe('forecast table', () => {
     expect(r.out).toContain('No data yet. Run init, then use Claude Code for a few minutes.');
   });
 
+  it('data that has merely expired is NOT reported as "No data yet"; it says how old the last data is', async () => {
+    const s = setup('100000'); // `now` is long after the window reset and past the 6 h session staleness
+    seed(s, [[0, 10], [600, 20]]);
+    const r = await run([], s);
+    expect(r.code).toBe(0);
+    expect(r.out).not.toContain('No data yet');
+    expect(r.out).toMatch(/^No active plan windows or sessions \(last data \d+[dhm]\w* ago\)\.$/m);
+  });
+
   it('fewer than MIN_SAMPLES snapshots prints the insufficient-data text built from the constants', async () => {
     const s = setup();
     seed(s, [[0, 10], [600, 20]]);

@@ -87,7 +87,7 @@ Percent rows are plan-window usage, $ rows are estimated cost. Agents are report
 
 The forecast needs history. With fewer than 3 samples over 5 minutes it says `insufficient-data (need 3 samples over 5 min)`, and with no recent snapshots it says `stale`, rather than inventing a number. `--json` and `--line` are the stable, scriptable forms.
 
-`forecast` with no data at all prints `No data yet. Run init, then use Claude Code for a few minutes.` Note that today this same message is also printed when the only data is for windows that have already expired. That is a known wording problem, not a sign the ledger is empty.
+`forecast` with an empty ledger prints `No data yet. Run init, then use Claude Code for a few minutes.` If the ledger has data but every plan window has expired and no session is recent, it prints `No active plan windows or sessions (last data <age> ago).` instead.
 
 ## Blocking and hard caps
 

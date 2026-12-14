@@ -19,7 +19,15 @@ export interface BudgetItem {
   /** ts (epoch seconds) of the newest snapshot this item was computed from; null when unknown. */
   asOf: number | null;
 }
-export interface Report { generatedAt: number; items: BudgetItem[] }
+export interface Report {
+  generatedAt: number;
+  items: BudgetItem[];
+  /**
+   * ts of the newest ledger row for the queried agent(s), set only when `items` is empty (null = the ledger has no
+   * rows at all). Lets the table tell an empty ledger from data that has merely expired. Not part of any JSON view.
+   */
+  lastDataTs?: number | null;
+}
 export interface CapBreach { agent: Agent; scope: Scope; unit: Unit; used: number; cap: number; message: string }
 
 /** A session's cost row older than this is not "the current session". */
@@ -98,7 +106,9 @@ export function buildReport(l: Ledger, cfg: Config, nowSec: number, q: Query = {
       dailyItem(l, agent, cfg, nowSec),
     ]) if (it) items.push(it);
   }
-  return { generatedAt: nowSec, items };
+  if (items.length > 0) return { generatedAt: nowSec, items };
+  const newest = l.recent({ agent: q.agent, limit: 1 })[0];
+  return { generatedAt: nowSec, items, lastDataTs: newest?.ts ?? null };
 }
 
 const LABEL: Record<Scope, string> = { five_hour: '5h', seven_day: '7d', session: 'session', daily: 'daily' };

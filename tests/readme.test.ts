@@ -55,6 +55,12 @@ describe('README content', () => {
     expect(README).toContain(s);
   });
 
+  it('documents both empty forecast messages and no longer calls the expired-data wording a known problem', () => {
+    expect(README).toContain('No data yet. Run init, then use Claude Code for a few minutes.');
+    expect(README).toContain('No active plan windows or sessions (last data <age> ago).');
+    expect(README).not.toMatch(/known wording problem/);
+  });
+
   it('does not describe the percent hard caps with the inaccurate "0-100" range', () => {
     expect(README).not.toMatch(/\(0-100/);
   });

@@ -93,7 +93,10 @@ function freshnessLines(r: Report): string[] {
  * data age and a units legend. Values keep their own unit; nothing is summed across agents or units.
  */
 export function formatForecastTable(r: Report): string {
-  if (r.items.length === 0) return NO_DATA_TEXT;
+  if (r.items.length === 0) {
+    if (r.lastDataTs === undefined || r.lastDataTs === null) return NO_DATA_TEXT;
+    return `No active plan windows or sessions (last data ${formatDuration(r.generatedAt - r.lastDataTs)} ago).`;
+  }
   const rows: string[][] = r.items.map((i) => [
     i.agent, i.scope, amount(i.used, i.unit), amount(i.limit, i.unit), amount(i.remaining, i.unit), forecastText(i),
   ]);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BudgetItem, Report } from '../src/core/budget.js';
-import { MAX_CONTEXT_CHARS, formatBudgetLine, formatDuration } from '../src/core/format.js';
+import { MAX_CONTEXT_CHARS, NO_DATA_TEXT, formatBudgetLine, formatDuration, formatForecastTable } from '../src/core/format.js';
 import type { Forecast } from '../src/core/forecast.js';
 
 const NOW = 1_000_000;
@@ -83,5 +83,18 @@ describe('formatBudgetLine', () => {
     expect(MAX_CONTEXT_CHARS).toBe(10000);
     expect(line).toHaveLength(10000);
     expect(line.startsWith('[agent-budget] ')).toBe(true);
+  });
+});
+
+describe('formatForecastTable empty states', () => {
+  it('a truly empty ledger keeps the "No data yet" message', () => {
+    expect(formatForecastTable({ generatedAt: NOW, items: [], lastDataTs: null })).toBe(NO_DATA_TEXT);
+    expect(formatForecastTable({ generatedAt: NOW, items: [] })).toBe(NO_DATA_TEXT);
+  });
+
+  it('only expired/inactive data says so honestly, with the age of the last data', () => {
+    const out = formatForecastTable({ generatedAt: NOW, items: [], lastDataTs: NOW - 7800 });
+    expect(out).toBe('No active plan windows or sessions (last data 2h10m ago).');
+    expect(out).not.toContain('No data yet');
   });
 });
