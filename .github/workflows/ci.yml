@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # Build, typecheck and test on current Node: the dev toolchain (tsup, vitest, TypeScript) needs Node >= 22.18.
+  test:
+    name: test (${{ matrix.os }}, node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: ['22.x', '24']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+      - name: Upload the built CLI for the engines-floor job
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '24'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+
+  # Prove the `engines.node` claim: run the artifact built above on exactly the floor Node (no build there).
+  floor:
+    name: engines floor smoke test
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the Node floor from package.json (engines.node, kept equal to NODE_FLOOR by tests/package.test.ts)
+        id: floor
+        run: echo "version=$(node -p "require('./package.json').engines.node.replace('>=','')+'.0'")" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.floor.outputs.version }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Install runtime dependencies only
+        run: npm ci --omit=dev --ignore-scripts
+      - name: Smoke test dist/cli.js on the floor
+        run: |
+          node --version
+          bash scripts/smoke.sh dist/cli.js

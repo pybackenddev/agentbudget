@@ -1,0 +1,301 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative, resolve } from 'node:path';
+import { parse } from 'yaml';
+import { planInstall, type Mode } from '../src/core/settings.js';
+import { BIN_NAME, NODE_FLOOR, OUR_COMMAND_RE, PKG_NAME, PKG_VERSION } from '../src/meta.js';
+
+const ROOT = resolve(import.meta.dirname, '..');
+const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
+const PKG = JSON.parse(read('package.json')) as {
+  name: string; version: string; bin: Record<string, string>; exports: Record<string, { import: string }>;
+  engines: { node: string }; files: string[]; scripts: Record<string, string>;
+  dependencies: Record<string, string>; peerDependencies: Record<string, string>;
+  peerDependenciesMeta: Record<string, { optional?: boolean }>; devDependencies: Record<string, string>;
+};
+
+/** Newest mtime (ms) of any file under `dir`. */
+function newest(dir: string): number {
+  let m = 0;
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    m = Math.max(m, e.isDirectory() ? newest(p) : statSync(p).mtimeMs);
+  }
+  return m;
+}
+
+/** The built bundle must exist and be newer than src/: the vitest global setup builds it, a bare `tsc`/IDE run does not. */
+function requireFreshBuild(): void {
+  const cli = join(ROOT, 'dist', 'cli.js');
+  if (!existsSync(cli)) throw new Error('dist/cli.js is missing: run `npm run build` (the vitest global setup does this)');
+  if (statSync(cli).mtimeMs + 1000 < newest(join(ROOT, 'src'))) {
+    throw new Error('dist/ is older than src/: run `npm run build` before this test');
+  }
+}
+
+function packedFiles(): string[] {
+  requireFreshBuild();
+  const r = spawnSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts', '--offline'], {
+    cwd: ROOT, encoding: 'utf8', env: { ...process.env, npm_config_update_notifier: 'false' },
+  });
+  if (r.status !== 0) throw new Error(`npm pack --dry-run failed (${r.status}): ${r.stderr}`);
+  return (JSON.parse(r.stdout) as Array<{ files: Array<{ path: string }> }>)[0]!.files.map((f) => f.path);
+}
+
+describe('tarball contents (npm pack --dry-run)', () => {
+  let files: string[] = [];
+  beforeAll(() => { files = packedFiles(); });
+
+  it('is exactly an allowlist: package.json, README.md, LICENSE and dist/*.js', () => {
+    const bad = files.filter((f) => !(['package.json', 'README.md', 'LICENSE'].includes(f) || /^dist\/[^/]+\.js$/.test(f)));
+    expect(bad).toEqual([]);
+  });
+
+  it('includes the CLI, the OpenCode plugin entry, README and LICENSE', () => {
+    for (const f of ['dist/cli.js', 'dist/plugin.js', 'README.md', 'LICENSE', 'package.json']) expect(files, f).toContain(f);
+  });
+
+  it('ships nothing from tests/, docs/, scripts/, src/ or .github/', () => {
+    for (const dir of ['tests/', 'docs/', 'scripts/', 'src/', '.github/', '.superpowers/']) {
+      expect(files.filter((f) => f.startsWith(dir)), dir).toEqual([]);
+    }
+  });
+
+  it('every bin and exports target is in the tarball', () => {
+    for (const t of [...Object.values(PKG.bin), ...Object.values(PKG.exports).map((e) => e.import)]) {
+      expect(files, t).toContain(t.replace(/^\.\//, ''));
+    }
+    expect(PKG.exports['./opencode']!.import).toBe('./dist/plugin.js');
+  });
+});
+
+describe('package.json', () => {
+  it('has the working name, version and MIT license, tied to src/meta.ts (a half-done rename or bump fails here)', () => {
+    expect(PKG.name).toBe(PKG_NAME);
+    expect(PKG.version).toBe(PKG_VERSION);
+    expect(PKG.version).toBe('0.1.0');
+    expect((JSON.parse(read('package.json')) as { license: string }).license).toBe('MIT');
+  });
+
+  it('bin key is the command name (the PKG_NAME without its scope) and points at dist/cli.js', () => {
+    expect(PKG.bin).toEqual({ [BIN_NAME]: 'dist/cli.js' });
+    expect(PKG_NAME.endsWith(BIN_NAME)).toBe(true);
+  });
+
+  it('engines.node equals NODE_FLOOR; @types/node is pinned to the runtime floor major', () => {
+    expect(PKG.engines.node).toBe(NODE_FLOOR);
+    expect(PKG.devDependencies['@types/node']).toMatch(/^\^22\./);
+  });
+
+  it('files allowlist and prepublishOnly (build + test) are set', () => {
+    expect([...PKG.files].sort()).toEqual(['LICENSE', 'README.md', 'dist']);
+    expect(PKG.scripts.prepublishOnly).toBe('npm run build && npm test');
+  });
+
+  it('runtime dependencies are exactly zod and @modelcontextprotocol/sdk; the OpenCode plugin is an optional peer + dev dep', () => {
+    expect(Object.keys(PKG.dependencies).sort()).toEqual(['@modelcontextprotocol/sdk', 'zod']);
+    expect(PKG.peerDependencies).toEqual({ '@opencode/plugin': PKG.devDependencies['@opencode/plugin'] });
+    expect(PKG.peerDependenciesMeta['@opencode/plugin']).toEqual({ optional: true });
+  });
+
+  it('has no repository/bugs/homepage until a real repository exists (TODO(human) in CHANGELOG.md)', () => {
+    const j = JSON.parse(read('package.json')) as Record<string, unknown>;
+    for (const k of ['repository', 'bugs', 'homepage']) expect(j[k], k).toBeUndefined();
+    expect(read('CHANGELOG.md')).toContain('TODO(human): final package name');
+    expect(read('CHANGELOG.md')).toContain('TODO(human): repository URL');
+  });
+});
+
+describe('src/meta.ts (single source for name, version and command recognition)', () => {
+  const sub = ['statusline', 'statusline --silent', 'statusline --chain', 'hook'];
+
+  it('OUR_COMMAND_RE recognises every command form built from PKG_NAME/BIN_NAME', () => {
+    for (const s of sub) {
+      for (const c of [`${BIN_NAME} ${s}`, `npx ${PKG_NAME} ${s}`, `npx -y ${PKG_NAME} ${s}`, `node "/usr/lib/node_modules/${PKG_NAME}/dist/cli.js" ${s}`]) {
+        expect(OUR_COMMAND_RE.test(c), c).toBe(true);
+      }
+    }
+  });
+
+  it('init installs commands that OUR_COMMAND_RE accepts (otherwise init refuses to install after a rename)', () => {
+    const cliPath = `/opt/lib/node_modules/${PKG_NAME}/dist/cli.js`;
+    for (const mode of ['compact', 'silent', 'chain'] as Mode[]) {
+      const p = planInstall({}, { cliPath, mode, nowSec: 1, statusline: true, hook: true, state: null });
+      const sl = (p.next.statusLine as { command: string }).command;
+      expect(OUR_COMMAND_RE.test(sl), sl).toBe(true);
+    }
+  });
+
+  it('OUR_COMMAND_RE stays anchored: foreign and composite commands are not ours', () => {
+    for (const c of [`ccusage statusline; ${BIN_NAME} statusline`, `${BIN_NAME} statusline --evil`, 'ccusage statusline', `echo ${BIN_NAME} hook`]) {
+      expect(OUR_COMMAND_RE.test(c), c).toBe(false);
+    }
+  });
+
+  it('the MCP server reports PKG_VERSION, not a second hard-coded literal', () => {
+    expect(read('src/mcp/server.ts')).toContain('version: PKG_VERSION');
+    expect(read('src/mcp/server.ts')).not.toMatch(/version:\s*'\d/);
+  });
+});
+
+describe('built CLI', () => {
+  it('dist/cli.js starts with the node shebang', () => {
+    requireFreshBuild();
+    expect(read('dist/cli.js').split('\n')[0]).toBe('#!/usr/bin/env node');
+  });
+});
+
+describe('LICENSE', () => {
+  it('is MIT', () => {
+    expect(read('LICENSE').startsWith('MIT License')).toBe(true);
+  });
+});
+
+/** Findings of the no-network scan over one source text (comments stripped; node:child_process is fine). */
+function networkUse(src: string): string[] {
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+  const out: string[] = [];
+  if (/(?<![\w.$])fetch\s*\(/.test(code)) out.push('fetch(');
+  if (/\bXMLHttpRequest\b|\bnew\s+WebSocket\b/.test(code)) out.push('browser network API');
+  const mod = /(?:from\s*|import\s*\(\s*|require\s*\(\s*|import\s+)['"](?:node:)?(http|https|http2|net|dns|tls|dgram)(?:\/[\w-]+)?['"]/g;
+  for (const m of code.matchAll(mod)) out.push(`import of ${m[1]}`);
+  return out;
+}
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = join(dir, e.name);
+    return e.isDirectory() ? sourceFiles(p) : p.endsWith('.ts') ? [p] : [];
+  });
+}
+
+describe('no network use in src/ (the bundle inlines zod, whose https:// schema URLs are not network calls)', () => {
+  it('the scanner flags fetch( and network imports and ignores child_process, comments and plain strings', () => {
+    expect(networkUse(`const r = await fetch('x');`)).toEqual(['fetch(']);
+    for (const m of ['node:http', 'node:https', 'node:net', 'node:dns', 'node:tls', 'node:dgram', 'https', 'node:dns/promises']) {
+      expect(networkUse(`import x from '${m}';`), m).toHaveLength(1);
+      expect(networkUse(`const x = await import("${m}");`), m).toHaveLength(1);
+      expect(networkUse(`const x = require('${m}');`), m).toHaveLength(1);
+    }
+    expect(networkUse(`import { spawn } from 'node:child_process';\n// fetch( the data via node:https\n/* fetch( */ const u = 'https://x';`)).toEqual([]);
+    expect(networkUse('const prefetch = 1; ledger.fetch_all();')).toEqual([]);
+  });
+
+  it('src/ has no fetch( and imports none of node:http, https, net, dns, tls, dgram', () => {
+    const files = sourceFiles(join(ROOT, 'src'));
+    expect(files.length).toBeGreaterThan(10);
+    const found = files.flatMap((f) => networkUse(readFileSync(f, 'utf8')).map((x) => `${relative(ROOT, f)}: ${x}`));
+    expect(found).toEqual([]);
+  });
+});
+
+describe('scripts/smoke.sh (the check CI runs on the Node floor)', () => {
+  it('passes against the built CLI on this Node, with a clean stdout/stderr and exit 0', () => {
+    requireFreshBuild();
+    const home = mkdtempSync(join(tmpdir(), 'agent-budget-smoke-home-'));
+    try {
+      const r = spawnSync('bash', [join(ROOT, 'scripts', 'smoke.sh'), join(ROOT, 'dist', 'cli.js')], {
+        env: { PATH: process.env.PATH, HOME: home }, encoding: 'utf8', timeout: 60_000,
+      });
+      expect(r.stderr).toBe('');
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain(`node ${process.version}`);
+      expect(readdirSync(home)).toEqual([]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('fails (non-zero) when the CLI writes to stderr', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'agent-budget-smoke-bad-'));
+    try {
+      const r = spawnSync('bash', [join(ROOT, 'scripts', 'smoke.sh'), join(dir, 'missing.js')], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: dir } });
+      expect(r.status).not.toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+type Step = { uses?: string; run?: string; with?: Record<string, unknown>; id?: string; if?: string };
+type Job = {
+  needs?: string | string[]; steps: Step[]; permissions?: Record<string, string>;
+  strategy?: { matrix: { os: string[]; node: Array<string | number> } }; 'runs-on'?: string;
+};
+const wf = (name: string): { on: unknown; permissions?: Record<string, string>; jobs: Record<string, Job> } =>
+  parse(read(`.github/workflows/${name}`)) as never;
+const stepsOf = (w: { jobs: Record<string, Job> }): Step[] => Object.values(w.jobs).flatMap((j) => j.steps);
+
+describe('GitHub workflows (cannot run here: parsed and cross-checked instead)', () => {
+  let ci: ReturnType<typeof wf>;
+  let release: ReturnType<typeof wf>;
+  beforeAll(() => { ci = wf('ci.yml'); release = wf('release.yml'); });
+  it('parse as YAML with jobs', () => {
+    expect(Object.keys(ci.jobs)).toEqual(['test', 'floor']);
+    expect(Object.keys(release.jobs)).toEqual(['publish']);
+  });
+
+  it('only call npm scripts that exist in package.json', () => {
+    for (const w of [ci, release]) {
+      for (const s of stepsOf(w)) {
+        for (const m of (s.run ?? '').matchAll(/npm run ([\w:-]+)/g)) expect(PKG.scripts, `npm run ${m[1]}`).toHaveProperty(m[1]!);
+        if (/npm (?:run )?test\b/.test(s.run ?? '')) expect(PKG.scripts).toHaveProperty('test');
+      }
+    }
+  });
+
+  it('only run scripts/ files that exist', () => {
+    for (const w of [ci, release]) {
+      for (const s of stepsOf(w)) {
+        for (const m of (s.run ?? '').matchAll(/\bscripts\/[\w.-]+/g)) expect(existsSync(join(ROOT, m[0])), m[0]).toBe(true);
+      }
+    }
+  });
+
+  it('pin every third-party action to a major version tag', () => {
+    const uses = [ci, release].flatMap(stepsOf).flatMap((s) => (s.uses ? [s.uses] : []));
+    expect(uses.length).toBeGreaterThan(3);
+    for (const u of uses) expect(u, u).toMatch(/^actions\/[\w-]+@v\d+$/);
+  });
+
+  it('ci: matrix is Node 22.x and 24 on ubuntu and macos; runs npm ci, typecheck, build and test', () => {
+    const m = ci.jobs.test!.strategy!.matrix;
+    expect(m.os).toEqual(['ubuntu-latest', 'macos-latest']);
+    expect(m.node.map(String)).toEqual(['22.x', '24']);
+    const runs = ci.jobs.test!.steps.map((s) => s.run ?? '').join('\n');
+    for (const c of ['npm ci', 'npm run typecheck', 'npm run build', 'npm test']) expect(runs, c).toContain(c);
+    expect(ci.jobs.test!.steps.some((s) => s.uses?.startsWith('actions/upload-artifact@'))).toBe(true);
+  });
+
+  it('ci: the floor job smoke-tests the built dist/cli.js on the engines floor, read from package.json (== NODE_FLOOR), never hard-coded', () => {
+    const floor = ci.jobs.floor!;
+    expect(floor.needs).toBe('test');
+    expect(floor.steps.some((s) => s.uses?.startsWith('actions/download-artifact@'))).toBe(true);
+    const resolver = floor.steps.find((s) => s.id === 'floor')!;
+    expect(resolver.run).toContain('engines.node');
+    // Run the exact resolver the workflow runs and compare it with NODE_FLOOR.
+    const expr = /node -p "([^"]+)"/.exec(resolver.run!)![1]!;
+    const r = spawnSync(process.execPath, ['-p', expr], { cwd: ROOT, encoding: 'utf8' });
+    expect(r.stdout.trim()).toBe(`${NODE_FLOOR.replace('>=', '')}.0`);
+    const setup = floor.steps.find((s) => s.uses?.startsWith('actions/setup-node@'))!;
+    expect(setup.with!['node-version']).toBe('${{ steps.floor.outputs.version }}');
+    expect(floor.steps.map((s) => s.run ?? '').join('\n')).toMatch(/scripts\/smoke\.sh dist\/cli\.js/);
+    expect(read('.github/workflows/ci.yml')).not.toMatch(/22\.13/);
+  });
+
+  it('release: tag v* only, id-token write + contents read, provenance publish with NPM_TOKEN', () => {
+    expect(release.on).toEqual({ push: { tags: ['v*'] } });
+    expect(release.permissions).toEqual({ 'id-token': 'write', contents: 'read' });
+    const text = read('.github/workflows/release.yml');
+    expect(text).toContain('npm publish --provenance --access public');
+    expect(text).toContain('NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}');
+    const runs = stepsOf(release).map((s) => s.run ?? '').join('\n');
+    for (const c of ['npm ci', 'npm test']) expect(runs, c).toContain(c);
+  });
+
+  it('release: refuses a tag that does not match package.json version', () => {
+    expect(read('.github/workflows/release.yml')).toMatch(/GITHUB_REF_NAME/);
+  });
+});

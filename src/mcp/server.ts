@@ -4,6 +4,7 @@ import { buildReport, type Report } from '../core/budget.js';
 import type { Config } from '../core/config.js';
 import type { Ledger } from '../core/ledger.js';
 import type { Agent } from '../core/types.js';
+import { BIN_NAME, PKG_VERSION } from '../meta.js';
 import { forecastView, remainingView } from './views.js';
 
 export interface McpDeps {
@@ -52,7 +53,7 @@ function tool<V extends object>(name: string, deps: McpDeps, view: (r: Report) =
 
 /** Read-only MCP server. Each call opens its own ledger handle and reloads the config. */
 export function createMcpServer(deps: McpDeps): McpServer {
-  const server = new McpServer({ name: 'agent-budget', version: '0.1.0' });
+  const server = new McpServer({ name: BIN_NAME, version: PKG_VERSION });
   const meta = { inputSchema: INPUT, annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } };
   server.registerTool(
     'get_remaining_budget',
