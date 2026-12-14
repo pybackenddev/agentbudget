@@ -109,7 +109,7 @@ describe('README content', () => {
     const s = section(README, 'OpenCode');
     expect(s).toContain(`@opencode/plugin@${v}`);
     expect(s).toContain(`${PKG_NAME} forecast --agent opencode`);
-    for (const k of ['pending a human', 'restarts from 0', 'OFF by default']) expect(s, k).toContain(k);
+    for (const k of ['pending a human', 'restarts from 0', 'OFF by default', 'AGENT_BUDGET_NODE', 'on Bun', 'Parallel OpenCode sessions', '--session', 'v1.1', '15 seconds']) expect(s, k).toContain(k);
     expect(README).not.toContain('OpenCode support: v1.1');
   });
 

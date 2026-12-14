@@ -177,7 +177,7 @@ Be skeptical of anything not on this list.
 
 - **Tested here (automated, against the built CLI with synthetic inputs):** the ledger, statusline ingest, forecast maths, config loading, the hook's output and exit codes, `init` / `uninstall` against temporary settings files, the MCP server over stdio, and `scripts/demo.sh`.
 - **Has not been verified in a live Claude Code session:** that `additionalContext` actually reaches the model, that exit 2 blocks the prompt as documented, and the real statusline refresh cadence. These follow Claude Code's documentation, and the fixtures are synthetic, built from those docs. A human still needs to run a real session and confirm that the agent sees the injected line and can call `get_remaining_budget`.
-- **OpenCode plugin: pending a live check.** It is built and tested against the pinned `@opencode/plugin@2.5.1` types and synthetic events, but it has not been run inside a real OpenCode session. Not yet confirmed live: that cost events arrive, that a `throw` in `execute.before` blocks a tool call, that pushing to `system` reaches the model, and that the summed cost equals what OpenCode itself reports (see [OpenCode](#opencode)). The unticked check is the manual Step 6 in the plan: run a prompt in OpenCode with the plugin installed, then `agent-budget forecast --agent opencode --line` should show `session: $`.
+- **OpenCode plugin: pending a live check.** It is built and tested against the pinned `@opencode/plugin@2.5.1` types and synthetic events, but it has not been run inside a real OpenCode session. Not yet confirmed live: that cost events arrive, that a `throw` in `execute.before` blocks a tool call, that pushing to `system` reaches the model, and that the summed cost equals what OpenCode itself reports, and that the plugin really spawns `node` from inside OpenCode, which runs on Bun (see [OpenCode](#opencode)). The unticked check is the manual Step 6 in the plan: run a prompt in OpenCode with the plugin installed, then `agent-budget forecast --agent opencode --line` should show `session: $`.
 - **Demo GIF:** not recorded yet. The recording is a pending human step; see [docs/demo.md](docs/demo.md).
 
 ## OpenCode
@@ -205,6 +205,12 @@ What it does:
 See the OpenCode numbers any time with `agent-budget forecast --agent opencode` (add `--line` or `--json`). OpenCode has no 5-hour or 7-day plan windows here, so you get session and daily dollar figures, and only a forecast against `budgets` you set.
 
 **The cost sum is unverified.** That `session.step.ended` plus `session.usage.recorded` add up to OpenCode's true spend (no overlap, no gap) has not been checked against a live priced session, and the dollar unit is likewise unconfirmed (local OpenCode data had only zero costs). The total also restarts from 0 if the plugin process restarts mid-session. Treat OpenCode figures as estimates until that check is done. The live check of the plugin is pending a human (see [Status](#status-what-is-verified)).
+
+Requirements and known limitations of the plugin:
+
+- **Needs `node` >= 22.13 on `PATH`** (or set `AGENT_BUDGET_NODE` to a node binary), because OpenCode itself runs on Bun and the plugin starts the `agent-budget` CLI as a separate Node process. Without node the plugin does nothing (it fails open and retries at most once a minute). That the plugin really spawns node from inside OpenCode is part of the pending live check.
+- **Parallel OpenCode sessions are not separated.** `forecast --agent opencode` has no `--session` option, so it reports the newest OpenCode session-cost row from any session. With two sessions running, session A's context line can show session B's cost, and a `hardCaps.sessionUsd` breach in B makes `execute.before` throw for A's tool calls too. A `--session` flag for `forecast` is planned for v1.1.
+- **Hard-cap detection can lag up to 15 seconds:** an empty result (no cap set or reached) is cached for 15 s so users without caps do not pay a process spawn per tool call.
 
 OpenCode can also use the MCP tools. Reuse the server from above in the `mcp` section of `opencode.json`:
 

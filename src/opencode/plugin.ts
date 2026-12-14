@@ -37,6 +37,9 @@ export async function setupBudget(ctx: Context, run: Run): Promise<Handle> {
   const models = new Map<string, string>();
   const abort = new AbortController();
 
+  // KNOWN LIMITATION (v1, plan-mandated): `forecast --agent opencode` has no `--session`, so the CLI reports the
+  // NEWEST OpenCode session-cost row from ANY session (core/budget.ts sessionRow). With parallel OpenCode
+  // sessions the line below can show another session's cost. A `--session` flag for `forecast` is planned for v1.1.
   await swallow(ctx.session.hook('context', async (input) => {
     try {
       if (input.model?.id) {
@@ -48,6 +51,8 @@ export async function setupBudget(ctx: Context, run: Run): Promise<Handle> {
     } catch { /* fail open */ }
   }));
 
+  // Same limitation: with parallel sessions, a hardCaps.sessionUsd breach in session B also throws for session A's
+  // tool calls. Detection of a newly set/reached cap can lag up to ~15 s (empty result is cached, see capBreach).
   await swallow(ctx.tool.hook('execute.before', async () => {
     const msg = await capBreach(run); // null on any failure
     if (msg !== null) throw new Error(msg); // the ONLY throw: an explicit hard cap is breached
