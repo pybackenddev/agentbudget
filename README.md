@@ -177,8 +177,47 @@ Be skeptical of anything not on this list.
 
 - **Tested here (automated, against the built CLI with synthetic inputs):** the ledger, statusline ingest, forecast maths, config loading, the hook's output and exit codes, `init` / `uninstall` against temporary settings files, the MCP server over stdio, and `scripts/demo.sh`.
 - **Has not been verified in a live Claude Code session:** that `additionalContext` actually reaches the model, that exit 2 blocks the prompt as documented, and the real statusline refresh cadence. These follow Claude Code's documentation, and the fixtures are synthetic, built from those docs. A human still needs to run a real session and confirm that the agent sees the injected line and can call `get_remaining_budget`.
-- **OpenCode support: v1.1.** It is not part of v1. The CLI has a `snapshot` command for recording OpenCode session cost, but there is no plugin yet, and OpenCode cost sums are not verified against real data.
+- **OpenCode plugin: pending a live check.** It is built and tested against the pinned `@opencode/plugin@2.5.1` types and synthetic events, but it has not been run inside a real OpenCode session. Not yet confirmed live: that cost events arrive, that a `throw` in `execute.before` blocks a tool call, that pushing to `system` reaches the model, and that the summed cost equals what OpenCode itself reports (see [OpenCode](#opencode)). The unticked check is the manual Step 6 in the plan: run a prompt in OpenCode with the plugin installed, then `agent-budget forecast --agent opencode --line` should show `session: $`.
 - **Demo GIF:** not recorded yet. The recording is a pending human step; see [docs/demo.md](docs/demo.md).
+
+## OpenCode
+
+The OpenCode plugin is a thin adapter: it records cost into the same ledger and injects the same one-line summary. It talks to the package only through the CLI (`agent-budget snapshot`, `agent-budget forecast --agent opencode --line` / `--json`), with a 2 second timeout per call, and it fails open: if the CLI is missing, slow or broken, OpenCode is not affected.
+
+It targets **`@opencode/plugin@2.5.1`** exactly (an optional peer dependency pinned to that version, not a range). The OpenCode plugin API is still changing, so re-check after OpenCode updates.
+
+Install the package (`npm i -g agent-budget`, as above, or add it to the project OpenCode runs in) and add the plugin to your OpenCode config (`opencode.json`):
+
+```json
+{
+  "plugins": ["agent-budget/opencode"]
+}
+```
+
+The `agent-budget/opencode` entry is the package's `exports["./opencode"]` (`dist/plugin.js`); a test checks that OpenCode's own plugin resolver maps it there, but it has not been run inside a real OpenCode session. If your OpenCode version does not resolve a package subpath in `plugins`, give it the absolute path to `dist/plugin.js` of the installed package instead.
+
+What it does:
+
+- **Cost:** on `session.step.ended` and `session.usage.recorded` events it adds up `data.cost` and `data.tokens` per session (each event `id` counted once; `session.usage.updated` is never added) and writes the running per-session total with `agent-budget snapshot --agent opencode`. Writes are coalesced and run one at a time, so streaming does not spawn a process per token.
+- **Context line:** the `session` `context` hook appends the budget line to the system prompt.
+- **Hard cap (off by default):** the `tool` `execute.before` hook throws, blocking the tool call, only if you set an explicit `hardCaps` entry and OpenCode usage has reached it. Blocking is OFF by default.
+
+See the OpenCode numbers any time with `agent-budget forecast --agent opencode` (add `--line` or `--json`). OpenCode has no 5-hour or 7-day plan windows here, so you get session and daily dollar figures, and only a forecast against `budgets` you set.
+
+**The cost sum is unverified.** That `session.step.ended` plus `session.usage.recorded` add up to OpenCode's true spend (no overlap, no gap) has not been checked against a live priced session, and the dollar unit is likewise unconfirmed (local OpenCode data had only zero costs). The total also restarts from 0 if the plugin process restarts mid-session. Treat OpenCode figures as estimates until that check is done. The live check of the plugin is pending a human (see [Status](#status-what-is-verified)).
+
+OpenCode can also use the MCP tools. Reuse the server from above in the `mcp` section of `opencode.json`:
+
+```json
+{
+  "mcp": {
+    "agent-budget": {
+      "type": "local",
+      "command": ["npx", "-y", "agent-budget", "mcp"]
+    }
+  }
+}
+```
 
 ## Not in v1
 

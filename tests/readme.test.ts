@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { loadConfig } from '../src/core/config.js';
 import { PKG_NAME } from '../src/meta.js';
+import { Host } from '@opencode/plugin/host';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const README = readFileSync(join(ROOT, 'README.md'), 'utf8');
@@ -40,7 +42,11 @@ describe('README content', () => {
     'API-key',
     '## Uninstall',
     `${PKG_NAME} uninstall`,
-    'OpenCode support: v1.1',
+    '@opencode/plugin@2.5.1',
+    `${PKG_NAME}/opencode`,
+    'not been run inside a real OpenCode',
+    'session.usage.recorded',
+    'The cost sum is unverified',
   ])('contains %j', (s) => {
     expect(README).toContain(s);
   });
@@ -90,6 +96,35 @@ describe('README content', () => {
       expect(config).toEqual(example);
       expect(config.budgets).toEqual({ sessionUsd: expect.any(Number), dailyUsd: expect.any(Number) });
       expect(Object.keys(config.hardCaps).sort()).toEqual(['dailyUsd', 'fiveHourPercent', 'sessionUsd', 'sevenDayPercent']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('the OpenCode section names the pinned peer version that package.json pins exactly, and is honest', () => {
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as Record<string, Record<string, string>>;
+    const v = pkg.peerDependencies!['@opencode/plugin']!;
+    expect(v).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(pkg.devDependencies!['@opencode/plugin']).toBe(v);
+    const s = section(README, 'OpenCode');
+    expect(s).toContain(`@opencode/plugin@${v}`);
+    expect(s).toContain(`${PKG_NAME} forecast --agent opencode`);
+    for (const k of ['pending a human', 'restarts from 0', 'OFF by default']) expect(s, k).toContain(k);
+    expect(README).not.toContain('OpenCode support: v1.1');
+  });
+
+  it('the OpenCode config snippets are valid JSON and use the package name', () => {
+    const js = fences(section(README, 'OpenCode')).filter((x) => x.lang === 'json').map((x) => JSON.parse(x.body) as Record<string, any>);
+    expect(js[0]).toEqual({ plugins: [`${PKG_NAME}/opencode`] });
+    expect(js[1]).toEqual({ mcp: { [PKG_NAME]: { type: 'local', command: ['npx', '-y', PKG_NAME, 'mcp'] } } });
+  });
+
+  it('the documented plugin entry resolves through the OpenCode host to the built plugin (exports["./opencode"])', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'agent-budget-host-'));
+    try {
+      mkdirSync(join(dir, 'node_modules'));
+      symlinkSync(ROOT, join(dir, 'node_modules', PKG_NAME), 'dir');
+      expect(Host.resolve({ directory: dir, name: `${PKG_NAME}/opencode` }).server).toBe(pathToFileURL(join(ROOT, 'dist', 'plugin.js')).href);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
