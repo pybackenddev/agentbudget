@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createRequire } from 'node:module';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { openLedger } from '../src/core/ledger.js';
 import { runCli, tmpDb } from './helpers.js';
 
@@ -38,4 +40,18 @@ describe('concurrency', () => {
     expect((raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(1);
     raw.close();
   });
+
+  it('10 rounds x 8 processes each opening a brand-new db at once: every process exits 0 and logs no error', async () => {
+    for (let round = 0; round < 10; round++) {
+      const d = tmpDb();
+      cleanups.push(d.cleanup);
+      const rs = await Promise.all(Array.from({ length: 8 }, (_, i) =>
+        runCli(['snapshot', '--agent', 'opencode', '--session', `r${round}p${i}`, '--cost', '1'], { env: { AGENT_BUDGET_DB: d.path } })));
+      expect(rs.map((r) => r.code)).toEqual(Array(8).fill(0));
+      expect(existsSync(join(dirname(d.path), 'errors.log'))).toBe(false);
+      const l = openLedger(d.path);
+      expect(l.recent({}).length).toBe(8);
+      l.close();
+    }
+  }, 120_000);
 });

@@ -120,13 +120,39 @@ function dailyCostSeries(db: Db, agent: Agent | undefined, dayStartTs: number): 
   return out;
 }
 
+function sleepMs(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * Retry on SQLITE_BUSY/LOCKED with bounded backoff. Needed because SQLite does not always
+ * invoke the busy handler (busy_timeout) for the journal_mode switch or lock upgrades during a
+ * concurrent first open; it returns "database is locked" immediately.
+ */
+function withBusyRetry<T>(fn: () => T, budgetMs = 5000): T {
+  const deadline = Date.now() + budgetMs;
+  for (let delay = 2; ; delay = Math.min(delay * 2, 50)) {
+    try {
+      return fn();
+    } catch (e) {
+      if (!isBusy(e) || Date.now() >= deadline) throw e;
+      sleepMs(delay + Math.floor(Math.random() * delay));
+    }
+  }
+}
+
+function enableWal(db: Db): void {
+  const mode = (db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }).journal_mode;
+  if (mode.toLowerCase() !== 'wal') db.exec('PRAGMA journal_mode=WAL'); // WAL is persistent: switch once
+}
+
 function openDb(path: string): Db {
   const Ctor = loadDatabaseSync();
   const db = new Ctor(path);
   try {
     db.exec('PRAGMA busy_timeout=5000'); // FIRST: switching to WAL takes a lock
-    db.exec('PRAGMA journal_mode=WAL');
-    migrate(db);
+    withBusyRetry(() => enableWal(db));
+    withBusyRetry(() => migrate(db));
     return db;
   } catch (e) {
     try { db.close(); } catch { /* ignore */ }
