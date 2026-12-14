@@ -12,7 +12,7 @@ You are on a Claude Code Pro/Max plan. A long session eats your 5-hour window an
 
 Everything is local: one SQLite file, no server, no telemetry.
 
-**Try the demo without touching your setup:** `bash scripts/demo.sh` (needs `npm run build` first). It simulates a window climbing from 10% to 82% in a throwaway temp directory and prints the forecast and the hook output. See [docs/demo.md](docs/demo.md).
+**Try the demo without touching your setup:** `bash scripts/demo.sh` (needs a clone of the repository, because the npm package ships only `dist`, the README and the LICENSE; run `npm install && npm run build` first). It simulates a window climbing from 10% to 82% in a throwaway temp directory and prints the forecast and the hook output. See [docs/demo.md](docs/demo.md).
 
 ## Install
 
@@ -27,7 +27,7 @@ then use Claude Code as usual. After a few minutes of use, check the forecast wi
 
 `init` edits your Claude Code `settings.json`. It adds a statusline command (which records a snapshot on every refresh) and a `UserPromptSubmit` hook (which injects the budget line). Requires Node >= 22.13.
 
-Running `npx agent-budget init` directly is deliberately refused: the `npx` cache can be evicted, which would break the installed hooks, so `init` prints a message and changes nothing. Install globally as above, or pass `--yes` (`npx agent-budget init --yes`) to install from the cache anyway. Other commands, such as `npx agent-budget forecast`, work through `npx` without any such restriction.
+Running `npx agent-budget init` directly is deliberately refused: the `npx` cache can be evicted, which would break the installed hooks, so `init` prints a message and changes nothing. Install globally as above, or pass `--yes` (`npx agent-budget init --yes`) to install from the cache anyway. Hooks installed that way break when the npx cache is evicted, and re-running `init` from a global install repairs them. Other commands, such as `npx agent-budget forecast`, work through `npx` without any such restriction.
 
 ### Install safety
 
@@ -130,7 +130,7 @@ Typically `~/.config/agent-budget/config.json`. Create it yourself; every key is
 | `onFailure` | `"allow"` (default) or `"block"`: what the hook does if it hits an internal error. |
 | `warnAtPercent` | 1-100, default `80`. The injected line gets a `WARNING:` prefix once any budget with a limit reaches this share. |
 | `budgets.sessionUsd`, `budgets.dailyUsd` | Soft dollar budgets (estimated cost). They give `forecast` a limit to project against, and never block. |
-| `hardCaps.fiveHourPercent`, `hardCaps.sevenDayPercent` | Plan-window percentage (0-100, Claude subscribers only). The hook blocks at or above this. |
+| `hardCaps.fiveHourPercent`, `hardCaps.sevenDayPercent` | Plan-window percentage (greater than 0, up to 100; Claude subscribers only). The hook blocks at or above this. |
 | `hardCaps.sessionUsd`, `hardCaps.dailyUsd` | Dollar caps. The hook blocks at or above this. |
 
 Each cap is in its own unit: percent for plan windows, dollars for cost budgets. Dollar values must be positive numbers. The schema is strict, so a misspelled key (for example `sessionUSD`) is an error and the whole file falls back to the defaults. `agent-budget config show` tells you why.

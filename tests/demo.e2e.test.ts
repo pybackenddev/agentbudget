@@ -52,4 +52,23 @@ describe('scripts/demo.sh', () => {
       rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('prints the same daily line in every time zone (TZ is pinned)', () => {
+    const home = mkdtempSync(join(tmpdir(), 'agent-budget-demo-home-'));
+    try {
+      const daily = (tz: string): string => {
+        const r = runDemo({ HOME: home, TZ: tz });
+        expect(r.status, `${tz}: ${r.stderr}`).toBe(0);
+        const line = r.stdout.split('\n').find((l) => /^claude-code\s+daily\s/.test(l));
+        expect(line, `${tz}: no daily row`).toBeDefined();
+        return line!;
+      };
+      const utc = daily('UTC');
+      expect(utc).toMatch(/\$0\.50/);
+      expect(daily('America/Anchorage')).toBe(utc);
+      expect(daily('Pacific/Kiritimati')).toBe(utc);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
 });

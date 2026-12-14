@@ -17,6 +17,7 @@ The script is safe to run directly. It:
 
 - creates its own `mktemp` directory and removes it on exit;
 - sets `HOME` and `AGENT_BUDGET_DB` / `AGENT_BUDGET_CONFIG` inside that directory itself, and unsets `CLAUDE_CONFIG_DIR`, `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, so it never reads or writes your real `~/.claude`, ledger or config;
+- pins `TZ=UTC`, so the "daily" line is the same in every time zone;
 - feeds `agent-budget statusline --silent` synthetic JSON (no real session, no real numbers) with a simulated clock (`AGENT_BUDGET_NOW`), then prints `forecast` and the `hook` output.
 
 Expected output (abridged):

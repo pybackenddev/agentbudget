@@ -47,8 +47,16 @@ describe('README content', () => {
     'not been run inside a real OpenCode',
     'session.usage.recorded',
     'The cost sum is unverified',
+    'greater than 0, up to 100',
+    'needs a clone of the repository',
+    'cache is evicted',
+    'from a global install repairs them',
   ])('contains %j', (s) => {
     expect(README).toContain(s);
+  });
+
+  it('does not describe the percent hard caps with the inaccurate "0-100" range', () => {
+    expect(README).not.toMatch(/\(0-100/);
   });
 
   it('has a "Not in v1" list naming transcript parsing, OAuth poller and per-repo budgets', () => {

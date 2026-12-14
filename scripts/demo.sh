@@ -18,6 +18,7 @@ trap 'rm -rf "$WORK"' EXIT
 # Isolation: everything below resolves inside $WORK, whatever the caller's environment was.
 export HOME="$WORK/home"
 mkdir -p "$HOME"
+export TZ=UTC  # "today" is a local calendar day: pin the zone so the demo output is the same everywhere
 unset CLAUDE_CONFIG_DIR XDG_CONFIG_HOME XDG_DATA_HOME
 export AGENT_BUDGET_DB="$WORK/ledger.db"
 export AGENT_BUDGET_CONFIG="$WORK/config.json"
