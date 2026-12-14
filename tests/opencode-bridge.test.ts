@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  budgetLine, capBreach, createSnapshotWriter, spawnRunner, writeSnapshot, type OcUsage, type Run,
+  budgetLine, capBreach, createSnapshotWriter, resolveNode, spawnRunner, writeSnapshot, type OcUsage, type Run,
 } from '../src/opencode/bridge.js';
 import { UsageAccumulator } from '../src/opencode/usage.js';
 import { loadFixture } from './helpers.js';
@@ -131,14 +132,30 @@ describe('capBreach', () => {
     expect(await capBreach(async () => ({ code: 1, stdout: view([item({ used: 9, hardCap: 5 })]) }))).toBeNull();
   });
 
-  it('caches for 2 s so a burst of tool calls spawns one process', async () => {
-    const run = ok(view([]));
-    let t = 0;
+  it('caches a non-null result for 2 s so a burst of tool calls spawns one process', async () => {
+    const run = ok(view([item({ used: 9, hardCap: 5 })]));
+    const t = 0;
     await capBreach(run, () => t);
     await capBreach(run, () => t + 1_999);
     expect(run).toHaveBeenCalledTimes(1);
-    await capBreach(run, () => t + 2_001);
+    expect(await capBreach(run, () => t + 2_001)).not.toBeNull();
     expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('caches a NULL result for 15 s (no caps configured: no node spawn per tool call)', async () => {
+    const run = ok(view([item({ used: 1, hardCap: null })]));
+    const t = 0;
+    expect(await capBreach(run, () => t)).toBeNull();
+    expect(await capBreach(run, () => t + 14_999)).toBeNull();
+    expect(run).toHaveBeenCalledTimes(1);
+    await capBreach(run, () => t + 15_001);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('concurrent callers share the in-flight promise', async () => {
+    const run = ok(view([]));
+    await Promise.all([capBreach(run), capBreach(run), capBreach(run)]);
+    expect(run).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -238,5 +255,77 @@ describe('spawnRunner (real child processes, temp dir only)', () => {
   it('a missing CLI resolves non-zero instead of rejecting', async () => {
     const r = await spawnRunner(join(tmpdir(), 'agent-budget-does-not-exist', 'cli.js'))(['x']);
     expect(r.code).not.toBe(0);
+  });
+});
+
+describe('resolveNode (OpenCode is a Bun binary: process.execPath is not node)', () => {
+  it('prefers AGENT_BUDGET_NODE', () => {
+    expect(resolveNode({ AGENT_BUDGET_NODE: '/opt/node22/bin/node' }, '/usr/local/bin/opencode')).toBe('/opt/node22/bin/node');
+  });
+  it('uses execPath when its basename is node', () => {
+    expect(resolveNode({}, '/usr/bin/node')).toBe('/usr/bin/node');
+    expect(resolveNode({}, 'C:\\Program Files\\nodejs\\NODE.EXE')).toBe('C:\\Program Files\\nodejs\\NODE.EXE');
+  });
+  it("falls back to the literal 'node' (via PATH) for any other execPath", () => {
+    expect(resolveNode({}, '/usr/local/bin/opencode')).toBe('node');
+    expect(resolveNode({}, 'C:\\Users\\x\\opencode.exe')).toBe('node');
+    expect(resolveNode({}, '/usr/bin/nodejs-wrapper')).toBe('node');
+    expect(resolveNode({ AGENT_BUDGET_NODE: '' }, '/usr/local/bin/bun')).toBe('node');
+  });
+});
+
+describe('spawnRunner executable choice and ENOENT backoff (injected spawn)', () => {
+  type SpawnFn = NonNullable<NonNullable<Parameters<typeof spawnRunner>[3]>['spawn']>;
+  function fakeSpawn(behave: (child: any) => void): { spawn: SpawnFn; calls: Array<{ cmd: string; args: string[] }> } {
+    const calls: Array<{ cmd: string; args: string[] }> = [];
+    const spawn = ((cmd: string, args: string[]) => {
+      calls.push({ cmd, args });
+      const child: any = new EventEmitter();
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.kill = vi.fn();
+      queueMicrotask(() => behave(child));
+      return child;
+    }) as unknown as SpawnFn;
+    return { spawn, calls };
+  }
+
+  it('never spawns a non-node execPath; spawns resolved `node` with the CLI path first', async () => {
+    const f = fakeSpawn((c) => { c.stdout.emit('data', Buffer.from('ok')); c.emit('close', 0); });
+    const r = await spawnRunner('/pkg/dist/cli.js', {}, 2000, { spawn: f.spawn, execPath: '/usr/local/bin/opencode' })(['forecast']);
+    expect(r).toEqual({ code: 0, stdout: 'ok' });
+    expect(f.calls).toEqual([{ cmd: 'node', args: ['/pkg/dist/cli.js', 'forecast'] }]);
+  });
+
+  it('honours AGENT_BUDGET_NODE from the env passed to the runner', async () => {
+    const f = fakeSpawn((c) => c.emit('close', 0));
+    await spawnRunner('/c.js', { AGENT_BUDGET_NODE: '/n/node' }, 2000, { spawn: f.spawn, execPath: '/usr/local/bin/opencode' })([]);
+    expect(f.calls[0]!.cmd).toBe('/n/node');
+  });
+
+  it('ENOENT is fail-open (-1) and no spawn is attempted again for 60 s', async () => {
+    const f = fakeSpawn((c) => c.emit('error', Object.assign(new Error('spawn node ENOENT'), { code: 'ENOENT' })));
+    let t = 1_000;
+    const run = spawnRunner('/c.js', {}, 2000, { spawn: f.spawn, execPath: '/x/opencode', now: () => t });
+    expect((await run(['a'])).code).toBe(-1);
+    t += 59_000;
+    expect((await run(['a'])).code).toBe(-1);
+    expect((await run(['a'])).code).toBe(-1);
+    expect(f.calls.length).toBe(1);
+    t += 1_001;
+    await run(['a']);
+    expect(f.calls.length).toBe(2);
+  });
+
+  it('a non-ENOENT error does not start the 60 s backoff', async () => {
+    const f = fakeSpawn((c) => c.emit('error', Object.assign(new Error('boom'), { code: 'EACCES' })));
+    const run = spawnRunner('/c.js', {}, 2000, { spawn: f.spawn, execPath: '/x/opencode', now: () => 0 });
+    await run([]); await run([]);
+    expect(f.calls.length).toBe(2);
+  });
+
+  it('a synchronous spawn throw is fail-open', async () => {
+    const spawn = (() => { throw new Error('sync'); }) as unknown as SpawnFn;
+    expect((await spawnRunner('/c.js', {}, 2000, { spawn })([])).code).toBe(-1);
   });
 });
