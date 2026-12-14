@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { parse } from 'yaml';
@@ -102,7 +102,12 @@ describe('package.json', () => {
 
   it('has no repository/bugs/homepage until a real repository exists (TODO(human) in CHANGELOG.md)', () => {
     const j = JSON.parse(read('package.json')) as Record<string, unknown>;
-    for (const k of ['repository', 'bugs', 'homepage']) expect(j[k], k).toBeUndefined();
+    for (const k of ['repository', 'bugs', 'homepage']) {
+      expect(
+        j[k],
+        `package.json has "${k}". If you added repository.url deliberately, update this test and remove the TODO(human) in CHANGELOG`,
+      ).toBeUndefined();
+    }
     expect(read('CHANGELOG.md')).toContain('TODO(human): final package name');
     expect(read('CHANGELOG.md')).toContain('TODO(human): repository URL');
   });
@@ -293,6 +298,49 @@ describe('GitHub workflows (cannot run here: parsed and cross-checked instead)',
     expect(text).toContain('NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}');
     const runs = stepsOf(release).map((s) => s.run ?? '').join('\n');
     for (const c of ['npm ci', 'npm test']) expect(runs, c).toContain(c);
+  });
+
+  it('release: a guard step fails early, before publish, when package.json has no repository.url (provenance needs it)', () => {
+    const steps = release.jobs.publish!.steps;
+    const guard = steps.findIndex((s) => /repository\.url/.test(s.run ?? '') && /process\.exit\(1\)|exit 1/.test(s.run ?? ''));
+    const publish = steps.findIndex((s) => /^npm publish\b/m.test(s.run ?? ''));
+    expect(guard, 'no repository.url guard step in release.yml').toBeGreaterThanOrEqual(0);
+    expect(guard).toBeLessThan(publish);
+    const run = steps[guard]!.run!;
+    expect(run).toContain('repository.url');
+    expect(run).toContain('https://github.com/<owner>/<repo>');
+    expect(run).toMatch(/no network|node -e/);
+  });
+
+  it('release: the guard expression exits non-zero without repository.url and zero with one (run for real, no network)', () => {
+    const steps = release.jobs.publish!.steps;
+    const run = steps.find((s) => /repository\.url/.test(s.run ?? ''))!.run!;
+    const expr = /node -e '([^']+)'/.exec(run)?.[1];
+    expect(expr, 'guard must be a single-quoted `node -e \'...\'`').toBeDefined();
+    const dir = mkdtempSync(join(tmpdir(), 'agent-budget-guard-'));
+    try {
+      const exec = (): number | null => spawnSync(process.execPath, ['-e', expr!], { cwd: dir, encoding: 'utf8' }).status;
+      writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'x', version: '1.0.0' }));
+      expect(exec()).not.toBe(0);
+      writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'x', repository: {} }));
+      expect(exec()).not.toBe(0);
+      writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'x', repository: { type: 'git', url: 'git+https://github.com/o/r.git' } }));
+      expect(exec()).toBe(0);
+      writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'x', repository: 'https://github.com/o/r' }));
+      expect(exec()).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('release.yml header and the CHANGELOG TODO(human) both say the workflow needs package.json repository.url', () => {
+    const header = read('.github/workflows/release.yml').split('\n').filter((l) => l.startsWith('#')).join('\n');
+    for (const [label, text] of [['release.yml header', header], ['CHANGELOG', read('CHANGELOG.md')]] as const) {
+      expect(text, label).toContain('repository.url');
+      expect(text, label).toContain('https://github.com/<owner>/<repo>');
+      expect(text, label).toContain('NPM_TOKEN');
+    }
+    expect(read('CHANGELOG.md')).toMatch(/TODO\(human\): repository URL[^\n]*repository\.url/);
   });
 
   it('release: refuses a tag that does not match package.json version', () => {
