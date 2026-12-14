@@ -1,10 +1,11 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { createRequire } from 'node:module';
 import { main } from '../src/cli.js';
 import { openLedger } from '../src/core/ledger.js';
 import { compactLine, ingestStatusline, parseStatusline, type ParsedStatusline } from '../src/core/statusline.js';
-import { fakeIo, loadFixture, tmpDb } from './helpers.js';
+import { fakeIo, loadFixture, runCli, tmpDb } from './helpers.js';
 
 // Fixture resets_at values are in the past: always inject `now`, never read the clock.
 const NOW = 1_797_280_000;
@@ -154,5 +155,25 @@ describe('statusline command', () => {
     const io = fakeIo(loadFixture('statusline-full.json'), env);
     expect(await main(['statusline', '--silent'], io)).toBe(0);
     expect(io.err).toBe('');
+  });
+});
+
+describe('statusline on a locked ledger', () => {
+  it('waits at most the hook deadline (not the default 5 s), still exits 0 and shows our line under --chain', async () => {
+    const d = db();
+    const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
+    const raw = new DatabaseSync(d.path); // rollback-journal mode: EXCLUSIVE blocks readers
+    raw.exec('CREATE TABLE t(x)');
+    raw.exec('BEGIN EXCLUSIVE');
+    try {
+      const r = await runCli(['statusline', '--chain'], { stdin: loadFixture('statusline-full.json'), env: d.env });
+      expect(r.code).toBe(0);
+      expect(r.stdout).toContain('5h');
+      expect(r.ms).toBeLessThan(3500); // default busy wait is 5000 ms
+      expect(readFileSync(join(dirname(d.path), 'errors.log'), 'utf8')).toMatch(/statusline-ingest.*(locked|busy)/is);
+    } finally {
+      raw.exec('ROLLBACK');
+      raw.close();
+    }
   });
 });

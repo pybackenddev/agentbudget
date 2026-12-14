@@ -2,7 +2,7 @@ import { nowSec } from '../core/clock.js';
 import { configPath, loadConfig } from '../core/config.js';
 import { runHook } from '../core/hook.js';
 import { defaultDbPath, openLedger } from '../core/ledger.js';
-import { runGuarded } from '../core/log.js';
+import { errorLogPath, runGuarded } from '../core/log.js';
 import type { CommandFn } from '../io.js';
 
 /** The hook is on every prompt: never wait long on a locked ledger, fail open instead. */
@@ -15,8 +15,10 @@ const hook: CommandFn = async (_args, io) => {
     async () => (loadConfig(io.env).config.onFailure === 'block' ? 2 : 0),
     { ctx: 'hook-config', env: io.env, onError: 0 },
   );
-  return runGuarded(
+  let failed = false;
+  const code = await runGuarded(
     async () => {
+      failed = true; // cleared on every normal return; still set when anything below throws
       const raw = await io.stdin();
       const { config } = loadConfig(io.env);
       const ledger = openLedger(defaultDbPath(io.env), { busyMs: HOOK_BUSY_MS });
@@ -28,10 +30,14 @@ const hook: CommandFn = async (_args, io) => {
       }
       if (res.stdout) io.stdout(res.stdout);
       if (res.stderr) io.stderr(res.stderr);
+      failed = false;
       return res.exitCode;
     },
     { ctx: 'hook', env: io.env, onError: onFailure },
   );
+  // The one fail-closed path (user opted into onFailure "block") must say why; fail-open stays silent.
+  if (failed && code === 2) io.stderr(`agent-budget: internal error, prompt blocked (onFailure is "block"). Details: ${errorLogPath(io.env)}\n`);
+  return code;
 };
 
 export default hook;

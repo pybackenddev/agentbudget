@@ -86,9 +86,24 @@ describe('hook e2e', () => {
     const b = await runCli(['hook'], { stdin: STDIN, env: blocking.env });
     expect(b.code).toBe(2);
     expect(b.stdout).toBe('');
+    // the one fail-closed path must say why: ONE short line pointing at errors.log
+    const log = join(dirname(blocking.db), 'errors.log');
+    expect(b.stderr.trimEnd().split('\n')).toHaveLength(1);
+    expect(b.stderr).toContain(log);
+    expect(b.stderr.length).toBeLessThan(300);
+    expect(existsSync(log)).toBe(true);
     const dflt = setup();
     corrupt(dflt.db);
-    expect((await runCli(['hook'], { stdin: STDIN, env: dflt.env })).code).toBe(0);
+    expect(await runCli(['hook'], { stdin: STDIN, env: dflt.env })).toMatchObject({ code: 0, stdout: '', stderr: '' });
+  });
+
+  it('onFailure "block" + a healthy hook run stays silent on stderr (the line is for internal errors only)', async () => {
+    const s = setup({ onFailure: 'block' });
+    seed(s.db, 42);
+    const r = await runCli(['hook'], { stdin: STDIN, env: s.env });
+    expect(r.code).toBe(0);
+    expect(r.stderr).toBe('');
+    expect(await runCli(['hook'], { stdin: '{', env: s.env })).toMatchObject({ code: 0, stdout: '', stderr: '' });
   });
 
   it('malformed stdin -> exit 0, empty output', async () => {

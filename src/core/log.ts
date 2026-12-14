@@ -5,12 +5,16 @@ import { defaultDbPath } from './ledger.js';
 
 const MAX_BYTES = 256 * 1024;
 
+/** Where {@link logError} writes (next to the ledger). */
+export function errorLogPath(env: NodeJS.ProcessEnv = process.env): string {
+  return join(dirname(defaultDbPath(env)), 'errors.log');
+}
+
 /** Append to errors.log in the data dir. Never throws. Caps the file at 256 KB (keeps the newest half). */
 export function logError(err: unknown, ctx: string, env: NodeJS.ProcessEnv = process.env): void {
   try {
-    const dir = dirname(defaultDbPath(env));
-    mkdirSync(dir, { recursive: true });
-    const file = join(dir, 'errors.log');
+    const file = errorLogPath(env);
+    mkdirSync(dirname(file), { recursive: true });
     const msg = err instanceof Error ? (err.stack ?? err.message) : String(err);
     appendFileSync(file, `${new Date(nowSec(env) * 1000).toISOString()} [${ctx}] ${msg}\n`);
     if (statSync(file).size > MAX_BYTES) {

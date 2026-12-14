@@ -5,9 +5,11 @@ import { logError, runGuarded } from '../core/log.js';
 import { isOurCommand, readState } from '../core/settings.js';
 import { compactLine, ingestStatusline, parseStatusline, type ParsedStatusline } from '../core/statusline.js';
 import type { CommandFn, Io } from '../io.js';
+import { HOOK_BUSY_MS } from './hook.js';
 
 function ingest(p: ParsedStatusline, io: Io): void {
-  const l = openLedger(defaultDbPath(io.env));
+  // Same short deadline as the hook: a locked ledger must not delay the user's chained statusline for seconds.
+  const l = openLedger(defaultDbPath(io.env), { busyMs: HOOK_BUSY_MS });
   try {
     ingestStatusline(l, p, nowSec(io.env));
   } finally {
