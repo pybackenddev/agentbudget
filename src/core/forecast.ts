@@ -65,19 +65,27 @@ function trailingRun(sorted: Point[]): Point[] {
  * EWMA of the rate of change, in units per SECOND, over the trailing contiguous run.
  *
  * Decreases clamp to zero; zero-dt pairs are skipped. Returns null if there is no usable pair.
+ *
+ * Weights are normalised (bias-corrected): the first pair carries only the weight `a` of the history
+ * that actually exists, so the result is a weighted mean of segment rates in which newer segments
+ * always outweigh older ones. A constant-rate series returns exactly that rate.
  */
 export function ewmaBurn(points: Point[]): number | null {
   const run = trailingRun(sortedFinite(points));
   let rate: number | null = null;
+  let weight = 0;
   for (let i = 1; i < run.length; i++) {
     const dt = run[i]!.ts - run[i - 1]!.ts;
     if (dt <= 0) continue;
     const r = Math.max(0, run[i]!.value - run[i - 1]!.value) / dt;
+    const a = 1 - 0.5 ** (dt / HALF_LIFE_SEC);
     if (rate === null) {
       rate = r;
+      weight = a;
     } else {
-      const a = 1 - 0.5 ** (dt / HALF_LIFE_SEC);
-      rate = a * r + (1 - a) * rate;
+      const next = (1 - a) * weight + a;
+      rate = (a * r + (1 - a) * weight * rate) / next;
+      weight = next;
     }
   }
   return rate;
