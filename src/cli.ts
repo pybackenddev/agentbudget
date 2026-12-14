@@ -9,14 +9,15 @@ const COMMANDS: Record<string, () => Promise<{ default: CommandFn }>> = {
   hook: () => import('./commands/hook.js'),
   init: () => import('./commands/init.js'),
   uninstall: () => import('./commands/uninstall.js'),
+  mcp: () => import('./commands/mcp.js'),
 };
 
 /**
- * Interactive, non-hot-path commands: a failure is reported to the user (stderr, exit 1) and logged.
+ * Interactive / long-running, non-hot-path commands: a failure is reported to the user (stderr, exit 1) and logged.
  * Every other command is a host-agent hot path: main() lets it reject and the entry point maps that to a
  * silent exit 0 (fail open).
  */
-const REPORTED = new Set(['init', 'uninstall']);
+const REPORTED = new Set(['init', 'uninstall', 'mcp']);
 
 const USAGE = `usage: agent-budget <command> [options]\ncommands: ${Object.keys(COMMANDS).join(', ')}\n`;
 
