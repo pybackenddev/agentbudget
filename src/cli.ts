@@ -10,6 +10,8 @@ const COMMANDS: Record<string, () => Promise<{ default: CommandFn }>> = {
   init: () => import('./commands/init.js'),
   uninstall: () => import('./commands/uninstall.js'),
   mcp: () => import('./commands/mcp.js'),
+  forecast: () => import('./commands/forecast.js'),
+  config: () => import('./commands/config.js'),
 };
 
 /**
@@ -17,7 +19,7 @@ const COMMANDS: Record<string, () => Promise<{ default: CommandFn }>> = {
  * Every other command is a host-agent hot path: main() lets it reject and the entry point maps that to a
  * silent exit 0 (fail open).
  */
-const REPORTED = new Set(['init', 'uninstall', 'mcp']);
+const REPORTED = new Set(['init', 'uninstall', 'mcp', 'forecast', 'config']);
 
 const USAGE = `usage: agent-budget <command> [options]\ncommands: ${Object.keys(COMMANDS).join(', ')}\n`;
 

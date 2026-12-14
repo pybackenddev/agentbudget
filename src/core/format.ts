@@ -1,4 +1,5 @@
 import type { BudgetItem, Report } from './budget.js';
+import { MIN_SAMPLES, MIN_SPAN_SEC } from './forecast.js';
 
 export const MAX_CONTEXT_CHARS = 10000;
 const PREFIX = '[agent-budget] ';
@@ -44,4 +45,59 @@ export function formatBudgetLine(r: Report, warnAtPercent: number): string {
   const segs = r.items.map((i) => (i.unit === 'percent' ? planSegment(i, r.generatedAt) : dollarSegment(i)));
   const prefix = isWarning(r, warnAtPercent) ? `${PREFIX}WARNING: ` : PREFIX;
   return (prefix + segs.join(' | ')).slice(0, MAX_CONTEXT_CHARS);
+}
+
+export const NO_DATA_TEXT = 'No data yet. Run init, then use Claude Code for a few minutes.';
+const TABLE_HEADERS = ['AGENT', 'SCOPE', 'USED', 'LIMIT', 'REMAINING', 'FORECAST'] as const;
+const TABLE_LEGEND = 'Percent rows are plan-window usage, $ rows are estimated cost. Agents are reported separately, never summed.';
+
+/** A finite number in the item's unit ("30%", "$1.50"); "-" for null or anything non-finite. */
+function amount(n: number | null, unit: BudgetItem['unit']): string {
+  if (n === null || !Number.isFinite(n)) return '-';
+  return unit === 'usd' ? usd(n) : `${+n.toFixed(1)}%`;
+}
+
+function insufficientText(): string {
+  return `insufficient-data (need ${MIN_SAMPLES} samples over ${MIN_SPAN_SEC / 60} min)`;
+}
+
+function forecastText(i: BudgetItem): string {
+  const f = i.forecast;
+  if (!f) return i.limit === null ? 'no budget set' : 'n/a';
+  const eta = f.secondsToLimit !== null && Number.isFinite(f.secondsToLimit) ? formatDuration(f.secondsToLimit) : null;
+  switch (f.status) {
+    case 'ok':
+      if (eta === null) return 'n/a';
+      return f.hitsBeforeReset === false ? `limit in ~${eta} (after reset)` : `limit in ~${eta}`;
+    case 'no-burn': return 'no burn';
+    case 'insufficient-data': return insufficientText();
+    case 'stale': return 'stale (no recent snapshots)';
+    case 'expired': return 'window expired';
+    case 'clock-skew': return 'clock skew (unreliable)';
+    case 'at-limit': return 'at limit';
+  }
+}
+
+function freshnessLines(r: Report): string[] {
+  const asOf = new Map<string, number | null>();
+  for (const i of r.items) {
+    const cur = asOf.get(i.agent) ?? null;
+    asOf.set(i.agent, i.asOf !== null && (cur === null || i.asOf > cur) ? i.asOf : cur);
+  }
+  return [...asOf].map(([agent, ts]) => `${agent}: ${ts === null ? 'data age unknown' : `data as of ${formatDuration(r.generatedAt - ts)} ago`}`);
+}
+
+/**
+ * Fixed-width table, one row per budget item (AGENT SCOPE USED LIMIT REMAINING FORECAST), then the per-agent
+ * data age and a units legend. Values keep their own unit; nothing is summed across agents or units.
+ */
+export function formatForecastTable(r: Report): string {
+  if (r.items.length === 0) return NO_DATA_TEXT;
+  const rows: string[][] = r.items.map((i) => [
+    i.agent, i.scope, amount(i.used, i.unit), amount(i.limit, i.unit), amount(i.remaining, i.unit), forecastText(i),
+  ]);
+  const all = [[...TABLE_HEADERS] as string[], ...rows];
+  const widths = TABLE_HEADERS.map((_, c) => Math.max(...all.map((row) => row[c]!.length)));
+  const lines = all.map((row) => row.map((cell, c) => cell.padEnd(widths[c]!)).join('  ').trimEnd());
+  return [...lines, '', ...freshnessLines(r), TABLE_LEGEND].join('\n');
 }
