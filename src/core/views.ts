@@ -15,7 +15,15 @@ export interface ForecastItemView {
   secondsToLimit: number | null;
   hitsBeforeReset: boolean | null;
 }
-export interface ForecastView { generatedAt: number; agents: Array<{ agent: Agent; forecasts: ForecastItemView[] }> }
+export interface ForecastView {
+  generatedAt: number;
+  agents: Array<{ agent: Agent; asOf: number | null; forecasts: ForecastItemView[] }>;
+}
+
+/** Newest known snapshot ts among the items, or null when none of them knows one. */
+export function newestAsOf(items: readonly BudgetItem[]): number | null {
+  return items.reduce<number | null>((m, i) => (i.asOf !== null && (m === null || i.asOf > m) ? i.asOf : m), null);
+}
 
 function toView(i: BudgetItem): ForecastItemView {
   const f = i.forecast;
@@ -33,12 +41,13 @@ function toView(i: BudgetItem): ForecastItemView {
 
 /** Group a report by agent, keeping items that have a forecast or a hard cap. */
 export function forecastView(r: Report): ForecastView {
-  const byAgent = new Map<Agent, ForecastItemView[]>();
+  const byAgent = new Map<Agent, BudgetItem[]>();
   for (const i of r.items) {
     if (!i.forecast && i.hardCap === null) continue;
-    const list = byAgent.get(i.agent) ?? [];
-    list.push(toView(i));
-    byAgent.set(i.agent, list);
+    byAgent.set(i.agent, [...(byAgent.get(i.agent) ?? []), i]);
   }
-  return { generatedAt: r.generatedAt, agents: [...byAgent].map(([agent, forecasts]) => ({ agent, forecasts })) };
+  return {
+    generatedAt: r.generatedAt,
+    agents: [...byAgent].map(([agent, items]) => ({ agent, asOf: newestAsOf(items), forecasts: items.map(toView) })),
+  };
 }

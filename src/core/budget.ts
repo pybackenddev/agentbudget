@@ -16,6 +16,8 @@ export interface BudgetItem {
   resetsAt: number | null;
   hardCap: number | null;
   forecast: Forecast | null;
+  /** ts (epoch seconds) of the newest snapshot this item was computed from; null when unknown. */
+  asOf: number | null;
 }
 export interface Report { generatedAt: number; items: BudgetItem[] }
 export interface CapBreach { agent: Agent; scope: Scope; unit: Unit; used: number; cap: number; message: string }
@@ -37,6 +39,7 @@ function windowItem(agent: Agent, w: WindowName, rows: Snapshot[], cfg: Config, 
   return {
     agent, scope: w, unit: 'percent', used, limit: 100, remaining: Math.max(0, 100 - used), resetsAt, hardCap,
     forecast: forecastWindow(windowPoints(rows, w, resetsAt), { limit: 100, resetsAt, nowSec: now, windowSec: WINDOW_SEC[w] }),
+    asOf: cur?.ts ?? null,
   };
 }
 
@@ -64,6 +67,7 @@ function sessionItem(l: Ledger, agent: Agent, cfg: Config, now: number, q: Query
     remaining: limit === null ? null : Math.max(0, limit - row.costUsd),
     resetsAt: null, hardCap: cfg.hardCaps.sessionUsd ?? null,
     forecast: limit === null ? null : forecastDollars(points, { limit, nowSec: now, periodEndSec: null }),
+    asOf: row.ts,
   };
 }
 
@@ -79,6 +83,7 @@ function dailyItem(l: Ledger, agent: Agent, cfg: Config, now: number): BudgetIte
     remaining: limit === null ? null : Math.max(0, limit - last.value),
     resetsAt: periodEnd, hardCap: cfg.hardCaps.dailyUsd ?? null,
     forecast: limit === null ? null : forecastDollars(series, { limit, nowSec: now, periodEndSec: periodEnd }),
+    asOf: last.ts,
   };
 }
 

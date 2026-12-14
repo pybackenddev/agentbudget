@@ -50,6 +50,8 @@ describe('mcp e2e (built dist, stdio)', () => {
     const { client } = await connect();
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(['get_forecast', 'get_remaining_budget']);
+    for (const t of tools) expect(t.description).toContain('`asOf` is the epoch-second time of the newest snapshot behind each agent\'s numbers; compare with `generatedAt` to judge staleness.');
+    expect(tools.find((t) => t.name === 'get_forecast')!.description).toContain('Budgets with no limit or hard cap are omitted.');
   });
 
   it('get_remaining_budget on an empty ledger returns agents [] (not an error)', async () => {
@@ -74,6 +76,27 @@ describe('mcp e2e (built dist, stdio)', () => {
     expect(oc.agents).toHaveLength(1);
     expect(oc.agents[0]!.agent).toBe('opencode');
     expect(oc.agents[0]!.budgets.find((b) => b.scope === 'session')).toMatchObject({ unit: 'usd', used: 1.5, remaining: 3.5 });
+  });
+
+  it('asOf is the newest snapshot ts per agent in both tools; an old snapshot is far below generatedAt', async () => {
+    const OLD = NOW - 4 * 3600;
+    const { client } = await connect({
+      config: { budgets: { sessionUsd: 5 } },
+      seed: seed((l) => {
+        seedPlan(l, OLD - 600, { five: [30, RESET] });
+        seedPlan(l, OLD, { five: [42, RESET] });
+        seedCost(l, NOW - 30, 's1', 1.5, 'opencode');
+      }),
+    });
+    type V = { generatedAt: number; agents: Array<{ agent: string; asOf: number | null }> };
+    const rem = (await client.callTool({ name: 'get_remaining_budget', arguments: {} })).structuredContent as V;
+    expect(rem.agents.map((a) => [a.agent, a.asOf])).toEqual([['claude-code', OLD], ['opencode', NOW - 30]]);
+    expect(rem.generatedAt - rem.agents[0]!.asOf!).toBe(4 * 3600);
+    const fc = (await client.callTool({ name: 'get_forecast', arguments: {} })).structuredContent as V;
+    expect(fc.agents.find((a) => a.agent === 'claude-code')!.asOf).toBe(OLD);
+    expect(fc.agents.find((a) => a.agent === 'opencode')!.asOf).toBe(NOW - 30);
+    const oc = (await client.callTool({ name: 'get_remaining_budget', arguments: { agent: 'opencode' } })).structuredContent as V;
+    expect(oc.agents.map((a) => [a.agent, a.asOf])).toEqual([['opencode', NOW - 30]]);
   });
 
   it('session_id selects that session and an empty session_id is treated as absent', async () => {

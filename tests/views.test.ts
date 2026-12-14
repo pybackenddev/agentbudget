@@ -11,7 +11,7 @@ afterEach(() => { while (open.length) { const o = open.pop()!; o.l.close(); o.cl
 function item(over: Partial<BudgetItem>): BudgetItem {
   return {
     agent: 'claude-code', scope: 'session', unit: 'usd', used: 1, limit: null, remaining: null,
-    resetsAt: null, hardCap: null, forecast: null, ...over,
+    resetsAt: null, hardCap: null, forecast: null, asOf: null, ...over,
   };
 }
 const report = (items: BudgetItem[]): Report => ({ generatedAt: 1200, items });

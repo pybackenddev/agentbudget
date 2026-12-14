@@ -61,7 +61,8 @@ export function createMcpServer(deps: McpDeps): McpServer {
       title: 'Remaining budget',
       description:
         'Remaining budget per agent, each with its unit (percent of a plan window, or estimated USD). ' +
-        'Figures are never combined across agents. An agent with no recorded data is omitted.',
+        'Figures are never combined across agents. An agent with no recorded data is omitted. ' +
+        '`asOf` is the epoch-second time of the newest snapshot behind each agent\'s numbers; compare with `generatedAt` to judge staleness.',
     },
     tool('get_remaining_budget', deps, remainingView),
   );
@@ -70,7 +71,10 @@ export function createMcpServer(deps: McpDeps): McpServer {
     {
       ...meta,
       title: 'Budget forecast',
-      description: 'Burn rate and time until each budget limit is reached, per agent, with a status explaining missing data.',
+      description:
+        'Burn rate and time until each budget limit is reached, per agent, with a status explaining missing data. ' +
+        'Budgets with no limit or hard cap are omitted. ' +
+        '`asOf` is the epoch-second time of the newest snapshot behind each agent\'s numbers; compare with `generatedAt` to judge staleness.',
     },
     tool('get_forecast', deps, forecastView),
   );

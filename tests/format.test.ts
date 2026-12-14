@@ -8,7 +8,7 @@ const NOW = 1_000_000;
 function item(over: Partial<BudgetItem>): BudgetItem {
   return {
     agent: 'claude-code', scope: 'session', unit: 'usd', used: 0, limit: null, remaining: null,
-    resetsAt: null, hardCap: null, forecast: null, ...over,
+    resetsAt: null, hardCap: null, forecast: null, asOf: null, ...over,
   };
 }
 const five = (used: number, over: Partial<BudgetItem> = {}): BudgetItem =>

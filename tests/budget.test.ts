@@ -202,3 +202,17 @@ describe('findHardCapBreach', () => {
     expect(b).toMatchObject({ scope: 'daily', cap: 10 });
   });
 });
+
+describe('asOf (freshness)', () => {
+  it('is the ts of the newest snapshot behind each item', () => {
+    const l = ledger();
+    seedPlan(l, NOW - 600, { five: [30, RESET] });
+    seedPlan(l, NOW - 120, { five: [42, RESET] });
+    seedCost(l, NOW - 90, 's1', 1, 'opencode');
+    seedCost(l, NOW - 45, 's1', 1.5, 'opencode');
+    const items = buildReport(l, cfg(), NOW).items;
+    expect(items.find((i) => i.agent === 'claude-code' && i.scope === 'five_hour')!.asOf).toBe(NOW - 120);
+    expect(items.find((i) => i.agent === 'opencode' && i.scope === 'session')!.asOf).toBe(NOW - 45);
+    expect(items.find((i) => i.agent === 'opencode' && i.scope === 'daily')!.asOf).toBe(NOW - 45);
+  });
+});
