@@ -28,6 +28,13 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+      # Hook latency measurement (tests/perf), run alone AFTER the parallel suite so nothing else competes for the CPU.
+      # Non-blocking for now: we are still learning the real unloaded runner numbers. Once they are known, tighten the
+      # bounds in tests/perf/hook-latency.perf.test.ts and drop `continue-on-error` to make this blocking.
+      - name: Hook latency (perf, informational)
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '24'
+        continue-on-error: true
+        run: npm run test:perf
       - name: Upload the built CLI for the engines-floor job
         if: matrix.os == 'ubuntu-latest' && matrix.node == '24'
         uses: actions/upload-artifact@v4

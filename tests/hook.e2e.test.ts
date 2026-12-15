@@ -11,7 +11,6 @@ import { loadFixture, runCli, seedCost, seedPlan, tmpDb } from './helpers.js';
 const NOW = 1_700_006_400 + 43_200;
 const RESET = NOW + 7200;
 const STDIN = loadFixture('hook-userpromptsubmit.json');
-const OVERHEAD_MS = 150; // idle ~60 ms, 2-core contention ~90 ms
 
 const cleanups: Array<() => void> = [];
 afterEach(() => { while (cleanups.length) cleanups.pop()!(); });
@@ -172,43 +171,5 @@ describe('hook e2e', () => {
       expect(r.stderr).toBe('');
       validOrEmpty(r.stdout);
     }
-  });
-
-  it('latency: hook overhead above bare node startup is small (median of 15 interleaved runs)', async () => {
-    // Absolute wall-clock bounds flake on loaded shared CI runners (a 2-core runner running other test files in
-    // parallel measured 294 ms against a 250 ms bound; the hook takes ~64 ms locally). So each hook run is paired
-    // with a bare `node -e ""` run taken under the same conditions, and the assertion is on the difference. The
-    // structural guard against latency growing with ledger size is the EXPLAIN QUERY PLAN test in ledger-daily.test.ts.
-    const s = setup({ budgets: { sessionUsd: 5 } });
-    seed(s.db, 42);
-    const l = openLedger(s.db);
-    seedCost(l, NOW - 30, '00000000-0000-4000-8000-000000000001', 1);
-    l.close();
-    const bare = async (): Promise<number> => {
-      const t0 = performance.now();
-      await new Promise<void>((res, rej) => {
-        const c = spawn(process.execPath, ['-e', ''], { env: { PATH: process.env.PATH }, stdio: 'ignore' });
-        c.on('error', rej);
-        c.on('close', () => res());
-      });
-      return performance.now() - t0;
-    };
-    const median = (xs: number[]): number => {
-      const v = [...xs].sort((x, y) => x - y);
-      return v.length % 2 ? v[(v.length - 1) / 2]! : (v[v.length / 2 - 1]! + v[v.length / 2]!) / 2;
-    };
-    await runCli(['hook'], { stdin: STDIN, env: s.env }); // warm the fs cache
-    await bare();
-    const hook: number[] = [];
-    const base: number[] = [];
-    for (let i = 0; i < 15; i++) {
-      base.push(await bare());
-      hook.push((await runCli(['hook'], { stdin: STDIN, env: s.env })).ms);
-    }
-    const h = median(hook);
-    const b = median(base);
-    console.log(`hook median ${h.toFixed(0)} ms, bare node median ${b.toFixed(0)} ms, overhead ${(h - b).toFixed(0)} ms`);
-    expect(h - b).toBeLessThan(OVERHEAD_MS);
-    expect(h).toBeLessThan(1500); // hard ceiling: only a real hang/regression gets here, even on a loaded runner
   });
 });

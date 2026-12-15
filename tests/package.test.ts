@@ -298,6 +298,32 @@ describe('GitHub workflows (cannot run here: parsed and cross-checked instead)',
     }
   });
 
+  it('runs the perf suite as one non-blocking step on ubuntu + Node 24, after `npm test`, and never in release.yml', () => {
+    const steps = ci.jobs.test!.steps as Array<Step & { 'continue-on-error'?: boolean; name?: string }>;
+    const perf = steps.filter((s) => /npm run test:perf\b/.test(s.run ?? ''));
+    expect(perf).toHaveLength(1);
+    expect(stepsOf(ci).filter((s) => /test:perf/.test(s.run ?? ''))).toHaveLength(1);
+    expect(perf[0]!['continue-on-error']).toBe(true);
+    expect(perf[0]!.if).toMatch(/ubuntu-latest/);
+    expect(perf[0]!.if).toMatch(/matrix\.node == '24'/);
+    expect(steps.findIndex((s) => /^npm test$/.test(s.run ?? ''))).toBeGreaterThanOrEqual(0);
+    expect(steps.indexOf(perf[0]!)).toBeGreaterThan(steps.findIndex((s) => /^npm test$/.test(s.run ?? '')));
+    expect(read('.github/workflows/release.yml')).not.toMatch(/perf/i);
+  });
+
+  it('test:perf uses its own config; the default config excludes tests/perf and `npm test` does not run it', () => {
+    expect(PKG.scripts['test:perf']).toBe('vitest run --config vitest.perf.config.ts');
+    expect(PKG.scripts.test).toBe('vitest run');
+    expect(PKG.scripts.prepublishOnly).not.toMatch(/perf/);
+    expect(read('vitest.config.ts')).toMatch(/exclude:[^\n]*tests\/perf\/\*\*/);
+    const perfCfg = read('vitest.perf.config.ts');
+    expect(perfCfg).toMatch(/fileParallelism:\s*false/);
+    expect(perfCfg).toMatch(/tests\/perf\/\*\*\/\*\.perf\.test\.ts/);
+    // the perf file name must not match the default include (tests/**/*.test.ts) except through the exclude above
+    expect(existsSync(join(ROOT, 'tests/perf/hook-latency.perf.test.ts'))).toBe(true);
+    expect(PKG.files).not.toContain('tests');
+  });
+
   it('only run scripts/ files that exist', () => {
     for (const w of [ci, release]) {
       for (const s of stepsOf(w)) {

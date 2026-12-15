@@ -9,6 +9,7 @@ Node >= 22.13 to run the package. The dev toolchain (tsup 9, vitest 5, TypeScrip
 ```bash
 npm install
 npm test            # vitest; the global setup runs `npm run build` first so CLI tests use the real bundle
+npm run test:perf  # hook latency measurement (tests/perf), run alone; not part of npm test
 npm run typecheck
 npm run build
 ```
