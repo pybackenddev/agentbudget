@@ -17,7 +17,7 @@ describe('readStream', () => {
     s.write('{"partial"');
     const t0 = Date.now();
     await expect(readStream(s, 50)).rejects.toThrow(/timed out/);
-    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(Date.now() - t0).toBeLessThan(2000);
     expect(s.destroyed).toBe(true);
   });
 

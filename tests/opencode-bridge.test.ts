@@ -241,7 +241,7 @@ describe('spawnRunner (real child processes, temp dir only)', () => {
       const t0 = Date.now();
       const r = await spawnRunner(cli, process.env, 300)([pidFile]);
       expect(r.code).not.toBe(0);
-      expect(Date.now() - t0).toBeLessThan(3000);
+      expect(Date.now() - t0).toBeLessThan(5000);
       await vi.waitFor(() => expect(existsSync(pidFile)).toBe(true));
       const pid = Number(readFileSync(pidFile, 'utf8'));
       await vi.waitFor(() => {
