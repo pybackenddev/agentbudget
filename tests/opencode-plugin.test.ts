@@ -48,7 +48,7 @@ function recorder(stdout = ''): { run: Run; calls: string[][] } {
 describe('plugin module', () => {
   it('loads (import succeeds) and default-exports a plugin definition for the pinned API', async () => {
     const mod = await import('../src/opencode/plugin.js');
-    expect(mod.default.id).toBe('agent-budget');
+    expect(mod.default.id).toBe('agentbudget');
     expect(typeof mod.default.setup).toBe('function');
   });
 });
@@ -118,14 +118,14 @@ describe('cost events', () => {
 
 describe('system context hook', () => {
   it('appends the budget line to the system array as a text part', async () => {
-    const { run, calls } = recorder('[agent-budget] session: $1.00\n');
+    const { run, calls } = recorder('[agentbudget] session: $1.00\n');
     const f = fakeCtx();
     await setupBudget(f.ctx, run);
     const input = structuredClone(fx.systemContextHookInput);
     await f.hooks['session.context']!(input);
     expect(input.system).toEqual([
       { type: 'text', text: 'You are a coding agent.' },
-      { type: 'text', text: '[agent-budget] session: $1.00' },
+      { type: 'text', text: '[agentbudget] session: $1.00' },
     ]);
     expect(calls[0]).toEqual(['forecast', '--agent', 'opencode', '--line']);
   });
@@ -201,7 +201,7 @@ describe('e2e through the built CLI (temp db only)', () => {
   it('snapshot receives the cumulative total: the ledger shows the SUM, not the last delta, and a hard cap trips', async () => {
     const d = tmpDb();
     cleanups.push(d.cleanup);
-    const cfg = mkdtempSync(join(tmpdir(), 'agent-budget-oc-cfg-'));
+    const cfg = mkdtempSync(join(tmpdir(), 'agentbudget-oc-cfg-'));
     cleanups.push(() => rmSync(cfg, { recursive: true, force: true }));
     writeFileSync(join(cfg, 'config.json'), JSON.stringify({ hardCaps: { sessionUsd: 0.5 } }));
     const env = { PATH: process.env.PATH, HOME: cfg, AGENT_BUDGET_DB: d.path, AGENT_BUDGET_CONFIG: join(cfg, 'config.json') };

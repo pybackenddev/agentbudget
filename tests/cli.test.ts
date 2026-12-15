@@ -15,7 +15,7 @@ vi.mock('../src/commands/hook.js', () => ({ default: async () => { throw new Err
 const dirs: string[] = [];
 afterEach(() => { while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true }); });
 function env(): { env: NodeJS.ProcessEnv; log: string } {
-  const dir = mkdtempSync(join(tmpdir(), 'agent-budget-cli-'));
+  const dir = mkdtempSync(join(tmpdir(), 'agentbudget-cli-'));
   dirs.push(dir);
   return { env: { AGENT_BUDGET_DB: join(dir, 'ledger.db') }, log: join(dir, 'errors.log') };
 }
@@ -26,7 +26,7 @@ describe('main() failure policy', () => {
     const e = env();
     const io = fakeIo('', e.env);
     expect(await main([name], io)).toBe(1);
-    expect(io.err).toContain(`agent-budget ${name}`);
+    expect(io.err).toContain(`agentbudget ${name}`);
     expect(io.err).toContain(`boom-${name}`);
     expect(readFileSync(e.log, 'utf8')).toContain(`[${name}]`);
   });

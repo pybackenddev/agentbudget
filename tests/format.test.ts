@@ -25,7 +25,7 @@ describe('formatDuration', () => {
 describe('formatBudgetLine', () => {
   it('renders plan window and session segments exactly', () => {
     expect(formatBudgetLine(report([five(42), session()]), 80)).toBe(
-      '[agent-budget] 5h: 42% used, resets in 2h10m | session: $1.23 of $5.00',
+      '[agentbudget] 5h: 42% used, resets in 2h10m | session: $1.23 of $5.00',
     );
   });
 
@@ -36,13 +36,13 @@ describe('formatBudgetLine', () => {
       item({ scope: 'daily', used: 4.1, limit: 10, remaining: 5.9 }),
     ]);
     expect(formatBudgetLine(r, 80)).toBe(
-      '[agent-budget] 5h: 42% used, resets in 2h10m | 7d: 10% used, resets in 4d4h | today: $4.10 of $10.00',
+      '[agentbudget] 5h: 42% used, resets in 2h10m | 7d: 10% used, resets in 4d4h | today: $4.10 of $10.00',
     );
   });
 
   it('warns at warnAtPercent', () => {
-    expect(formatBudgetLine(report([five(85), session()]), 80).startsWith('[agent-budget] WARNING: ')).toBe(true);
-    expect(formatBudgetLine(report([five(79), session()]), 80).startsWith('[agent-budget] 5h')).toBe(true);
+    expect(formatBudgetLine(report([five(85), session()]), 80).startsWith('[agentbudget] WARNING: ')).toBe(true);
+    expect(formatBudgetLine(report([five(79), session()]), 80).startsWith('[agentbudget] 5h')).toBe(true);
     expect(formatBudgetLine(report([five(80)]), 80)).toContain('WARNING');
   });
 
@@ -59,7 +59,7 @@ describe('formatBudgetLine', () => {
     expect(formatBudgetLine(report([s]), 80)).toBe('');
     expect(formatBudgetLine(report([item({ scope: 'daily', used: 3 }), s]), 80)).toBe('');
     expect(formatBudgetLine(report([five(42), s]), 80)).toBe(
-      '[agent-budget] 5h: 42% used, resets in 2h10m | session: $1.23',
+      '[agentbudget] 5h: 42% used, resets in 2h10m | session: $1.23',
     );
     expect(formatBudgetLine(report([five(42), item({ scope: 'daily', used: 4.1 })]), 80)).toContain('today: $4.10');
   });
@@ -69,7 +69,7 @@ describe('formatBudgetLine', () => {
       status: 'ok', current: 42, limit: 100, burnPerHour: 50, secondsToLimit: 4200, hitsBeforeReset: true, ...over,
     });
     expect(formatBudgetLine(report([five(42, { forecast: f({}) })]), 80)).toBe(
-      '[agent-budget] 5h: 42% used, resets in 2h10m, limit in ~1h10m',
+      '[agentbudget] 5h: 42% used, resets in 2h10m, limit in ~1h10m',
     );
     expect(formatBudgetLine(report([five(42, { forecast: f({ hitsBeforeReset: false }) })]), 80)).not.toContain('limit in');
     expect(formatBudgetLine(report([five(42, { forecast: f({ status: 'stale' }) })]), 80)).not.toContain('limit in');
@@ -82,7 +82,7 @@ describe('formatBudgetLine', () => {
     const line = formatBudgetLine(report(items), 80);
     expect(MAX_CONTEXT_CHARS).toBe(10000);
     expect(line).toHaveLength(10000);
-    expect(line.startsWith('[agent-budget] ')).toBe(true);
+    expect(line.startsWith('[agentbudget] ')).toBe(true);
   });
 });
 

@@ -39,7 +39,7 @@ describe('runHook', () => {
     expect(r.exitCode).toBe(0);
     expect(r.stderr).toBe('');
     expect(Object.keys(JSON.parse(r.stdout))).toEqual(['hookSpecificOutput']);
-    expect(context(r.stdout)).toMatch(/^\[agent-budget\] 5h: 42% used, resets in 2h0m/);
+    expect(context(r.stdout)).toMatch(/^\[agentbudget\] 5h: 42% used, resets in 2h0m/);
   });
 
   it('warns at warnAtPercent (default 80): five_hour 85% -> WARNING, 79% -> none', () => {
@@ -66,7 +66,7 @@ describe('runHook', () => {
     seedPlan(l, NOW - 60, { five: [92, RESET] });
     const r = run(l, cfg({ hardCaps: { fiveHourPercent: 90 } }));
     expect(r).toMatchObject({ exitCode: 2, stdout: '' });
-    expect(r.stderr).toMatch(/^agent-budget: hard cap reached \(.*5h.*\)\. Raise or remove hardCaps in \/cfg\/agent-budget\.json to continue\./);
+    expect(r.stderr).toMatch(/^agentbudget: hard cap reached \(.*5h.*\)\. Raise or remove hardCaps in \/cfg\/agent-budget\.json to continue\./);
   });
 
   it('hard cap below usage on an expired window does not block', () => {

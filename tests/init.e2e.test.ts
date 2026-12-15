@@ -18,7 +18,7 @@ const dirs: string[] = [];
 afterEach(() => { while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true }); });
 
 function scratch(): Scratch {
-  const dir = mkdtempSync(join(tmpdir(), 'agent-budget-init-'));
+  const dir = mkdtempSync(join(tmpdir(), 'agentbudget-init-'));
   dirs.push(dir);
   const claude = join(dir, 'claude');
   const s: Scratch = {
@@ -221,7 +221,7 @@ describe('init / uninstall e2e', () => {
   it('a cliPath containing /_npx/ without --yes: exit 1, nothing written; with --yes proceeds', async () => {
     const s = scratch();
     const root = resolve(import.meta.dirname, '..');
-    const fake = join(s.dir, '_npx', 'abc123', 'node_modules', 'agent-budget');
+    const fake = join(s.dir, '_npx', 'abc123', 'node_modules', 'agentbudget');
     mkdirSync(fake, { recursive: true });
     cpSync(join(root, 'dist'), join(fake, 'dist'), { recursive: true });
     symlinkSync(join(root, 'node_modules'), join(fake, 'node_modules'));
@@ -254,7 +254,7 @@ describe('init / uninstall e2e', () => {
     expect(stateOf(s).backupPath).toBe(join(s.claude, bak!));
   });
 
-  it('uninstall is dispatched: "agent-budget uninstall" exits 0 (not module-not-found)', async () => {
+  it('uninstall is dispatched: "agentbudget uninstall" exits 0 (not module-not-found)', async () => {
     const s = scratch();
     const r = await runCli(['uninstall'], { env: s.env });
     expect(r.code).toBe(0);

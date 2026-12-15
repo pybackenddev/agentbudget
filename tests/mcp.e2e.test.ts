@@ -22,7 +22,7 @@ interface Ctx { client: Client; db: string; dir: string; stderr: () => string }
 /** Spawn the BUILT server over stdio with an isolated HOME/db/config/clock. Always closed in afterEach. */
 async function connect(o: { config?: unknown | string; seed?: (db: string) => void } = {}): Promise<Ctx> {
   const d = tmpDb();
-  const home = mkdtempSync(join(tmpdir(), 'agent-budget-home-'));
+  const home = mkdtempSync(join(tmpdir(), 'agentbudget-home-'));
   cleanups.push(() => { d.cleanup(); rmSync(home, { recursive: true, force: true }); });
   const dir = dirname(d.path);
   const cfg = join(dir, 'config.json');
@@ -172,7 +172,7 @@ describe('mcp e2e (built dist, stdio)', () => {
 describe('mcp process hygiene (built dist)', () => {
   it('stdout carries only JSON-RPC frames, stderr is empty, and the process exits 0 when stdin closes', async () => {
     const d = tmpDb();
-    const home = mkdtempSync(join(tmpdir(), 'agent-budget-home-'));
+    const home = mkdtempSync(join(tmpdir(), 'agentbudget-home-'));
     cleanups.push(() => { d.cleanup(); rmSync(home, { recursive: true, force: true }); });
     const child = spawn(process.execPath, [CLI, 'mcp'], {
       env: { PATH: process.env.PATH ?? '', HOME: home, AGENT_BUDGET_DB: d.path, AGENT_BUDGET_NOW: String(NOW) },
@@ -201,7 +201,7 @@ describe('mcp process hygiene (built dist)', () => {
 
   it('stdin destroyed without a protocol goodbye -> exits 0, no orphan; a garbage frame is logged to errors.log, never stdout', async () => {
     const d = tmpDb();
-    const home = mkdtempSync(join(tmpdir(), 'agent-budget-home-'));
+    const home = mkdtempSync(join(tmpdir(), 'agentbudget-home-'));
     cleanups.push(() => { d.cleanup(); rmSync(home, { recursive: true, force: true }); });
     const child = spawn(process.execPath, [CLI, 'mcp'], {
       env: { PATH: process.env.PATH ?? '', HOME: home, AGENT_BUDGET_DB: d.path, AGENT_BUDGET_NOW: String(NOW) },

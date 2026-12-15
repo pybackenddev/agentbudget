@@ -13,7 +13,7 @@ afterEach(() => { while (dirs.length) rmSync(dirs.pop()!, { recursive: true, for
 
 interface Setup { env: NodeJS.ProcessEnv; db: string; dir: string }
 function setup(now: string | number = '1200', config?: unknown): Setup {
-  const dir = mkdtempSync(join(tmpdir(), 'agent-budget-fc-'));
+  const dir = mkdtempSync(join(tmpdir(), 'agentbudget-fc-'));
   dirs.push(dir);
   const env: NodeJS.ProcessEnv = {
     AGENT_BUDGET_DB: join(dir, 'ledger.db'),
@@ -167,7 +167,7 @@ describe('forecast --line', () => {
     const s = setup();
     seed(s);
     const r = await run(['--line'], s);
-    expect(r.out.startsWith('[agent-budget] 5h: 30% used')).toBe(true);
+    expect(r.out.startsWith('[agentbudget] 5h: 30% used')).toBe(true);
     expect(r.out.endsWith('\n')).toBe(true);
   });
 
@@ -182,7 +182,7 @@ describe('forecast flags and failures', () => {
     const r = await run(args, setup());
     expect(r.code).toBe(2);
     expect(r.out).toBe('');
-    expect(r.err).toContain('usage: agent-budget forecast');
+    expect(r.err).toContain('usage: agentbudget forecast');
   });
 
   it('a broken config is reported on stderr but the forecast still prints', async () => {
@@ -201,7 +201,7 @@ describe('forecast flags and failures', () => {
     const r = await run(['--json'], s);
     expect(r.code).toBe(1);
     expect(r.out).toBe('');
-    expect(r.err).toContain('agent-budget forecast');
+    expect(r.err).toContain('agentbudget forecast');
   });
 });
 
