@@ -54,7 +54,9 @@ The package is `@pybackenddev/agentbudget` and the command is `agentbudget` (dec
 
 ## Releasing
 
-Bump the version in BOTH `package.json` and `PKG_VERSION` in `src/meta.ts` (a test fails if they differ), update `CHANGELOG.md`, tag `v<version>`; the release workflow refuses a tag that does not match `package.json`. `engines.node` must equal `NODE_FLOOR` in `src/meta.ts`; CI reads the floor from `package.json`.
+Bump the version in `package.json`, `package-lock.json` (root) and `PKG_VERSION` in `src/meta.ts` (a test fails if they differ), add a `## <version>` entry at the top of `CHANGELOG.md`, tag `v<version>`; the release workflow refuses a tag that does not match `package.json`. `engines.node` must equal `NODE_FLOOR` in `src/meta.ts`; CI reads the floor from `package.json`.
+
+Publishing uses npm Trusted Publishing (OIDC), so there is no token to create or rotate: the trusted publisher is configured on npm (owner `pybackenddev`, repository `agentbudget`, workflow `release.yml`), and the first OIDC release is 0.1.1. A newly added config must complete a publish within 2 days. The release job needs npm >= 11.5.1 and node >= 22.14 and checks it before publishing.
 
 ## Style
 

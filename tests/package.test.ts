@@ -76,7 +76,9 @@ describe('package.json', () => {
   it('has the final name, version and MIT license, tied to src/meta.ts (a half-done rename or bump fails here)', () => {
     expect(PKG.name).toBe(PKG_NAME);
     expect(PKG.version).toBe(PKG_VERSION);
-    expect(PKG.version).toBe('0.1.0');
+    expect(PKG.version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(read('CHANGELOG.md')).toMatch(new RegExp(`^## ${PKG_VERSION.replaceAll('.', '\\.')}\\b`, 'm')); // the version being released has an entry
+    expect(/^## (\d+\.\d+\.\d+)/m.exec(read('CHANGELOG.md'))![1]).toBe(PKG_VERSION); // and it is the newest one
     expect((JSON.parse(read('package.json')) as { license: string }).license).toBe('MIT');
   });
 
@@ -128,7 +130,7 @@ describe('package.json', () => {
     expect(log).toContain(`\`${PKG_NAME}\``);
     expect(log).toMatch(/too similar/); // why the name is scoped
     expect(log).toContain(REPO_URL);
-    expect(log).toContain('NPM_TOKEN');
+    expect(log).toMatch(/trusted publish/i);
     expect(log).toMatch(/public/i);
     expect(log).toMatch(/tag[^\n]*(this exact|exact)[^\n]*repo|exact repo[^\n]*tag/i);
   });
@@ -374,14 +376,74 @@ describe('GitHub workflows (cannot run here: parsed and cross-checked instead)',
     expect(read('.github/workflows/ci.yml')).not.toMatch(/22\.13/);
   });
 
-  it('release: tag v* only, id-token write + contents read, provenance publish with NPM_TOKEN', () => {
+  it('release: tag v* only, OIDC trusted publishing (id-token write on the job, contents read), provenance publish, NO stored token', () => {
     expect(release.on).toEqual({ push: { tags: ['v*'] } });
-    expect(release.permissions).toEqual({ 'id-token': 'write', contents: 'read' });
+    expect(release.permissions).toEqual({ contents: 'read' });
+    const job = release.jobs.publish!;
+    expect(job.permissions).toEqual({ 'id-token': 'write', contents: 'read' });
     const text = read('.github/workflows/release.yml');
     expect(text).toContain('npm publish --provenance --access public');
-    expect(text).toContain('NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}');
+    expect(text).not.toMatch(/NPM_TOKEN|NODE_AUTH_TOKEN|secrets\./);
     const runs = stepsOf(release).map((s) => s.run ?? '').join('\n');
     for (const c of ['npm ci', 'npm test']) expect(runs, c).toContain(c);
+    const setup = job.steps.find((s) => s.uses?.startsWith('actions/setup-node@'))!;
+    expect(setup.with).toMatchObject({ 'node-version': '24', 'registry-url': 'https://registry.npmjs.org' });
+    expect(setup.uses).toBe('actions/setup-node@v4'); // v4 has no package-manager-cache input (v5+); it only caches when `cache:` is set
+    expect(setup.with).not.toHaveProperty('cache');
+  });
+
+  const FLOOR_STEP = (): { idx: number; run: string } => {
+    const steps = release.jobs.publish!.steps;
+    const idx = steps.findIndex((s) => /npm install --global 'npm@\^11\.5\.1'/.test(s.run ?? ''));
+    return { idx, run: steps[idx]?.run ?? '' };
+  };
+
+  it('release: an npm/node floor step (npm >= 11.5.1, node >= 22.14) runs before tests and publish and fails with a clear message', () => {
+    const steps = release.jobs.publish!.steps;
+    const { idx, run } = FLOOR_STEP();
+    const publish = steps.findIndex((s) => /^npm publish\b/m.test(s.run ?? ''));
+    const tests = steps.findIndex((s) => /^npm test$/m.test(s.run ?? ''));
+    expect(idx, 'no `npm install --global npm@^11.5.1` step').toBeGreaterThanOrEqual(0);
+    expect(idx).toBeLessThan(publish);
+    expect(tests).toBeGreaterThanOrEqual(0);
+    expect(tests).toBeLessThan(publish);
+    expect(run).toContain('npm --version');
+    expect(run).toContain('node --version');
+    expect(/node -e '([^']+)'/.exec(run)?.[1], 'floor check must be a single-quoted `node -e`').toBeDefined();
+    const check = (npm: string, node: string): { status: number | null; stderr: string } => {
+      const expr = /node -e '([^']+)'/.exec(run)![1]!;
+      return spawnSync(process.execPath, ['-e', expr, npm, node], { encoding: 'utf8' });
+    };
+    expect(check('11.5.1', 'v22.14.0').status).toBe(0);
+    expect(check('11.6.0', 'v24.1.0').status).toBe(0);
+    expect(check('12.0.0', '22.14.0').status).toBe(0);
+    const oldNpm = check('10.9.2', 'v24.1.0');
+    expect(oldNpm.status).not.toBe(0);
+    expect(oldNpm.stderr).toMatch(/npm 10\.9\.2 .*11\.5\.1/);
+    expect(check('11.5.0', 'v24.1.0').status).not.toBe(0);
+    const oldNode = check('11.5.1', 'v22.13.0');
+    expect(oldNode.status).not.toBe(0);
+    expect(oldNode.stderr).toMatch(/node 22\.13\.0 .*22\.14/);
+    // the step wires the real versions in, rather than hard-coding them
+    expect(run).toMatch(/\$\(npm --version\)/);
+    expect(run).toMatch(/\$\(node --version\)/);
+  });
+
+  it('release: the tag-vs-version check, the repository.url guard and the version floor all come before publish; tests run before publish', () => {
+    const steps = release.jobs.publish!.steps;
+    const publish = steps.findIndex((s) => /^npm publish\b/m.test(s.run ?? ''));
+    const tagCheck = steps.findIndex((s) => /GITHUB_REF_NAME/.test(s.run ?? ''));
+    expect(tagCheck).toBeGreaterThanOrEqual(0);
+    expect(tagCheck).toBeLessThan(publish);
+    expect(steps.findIndex((s) => /repository\.url/.test(s.run ?? ''))).toBeLessThan(publish);
+    expect(steps.findIndex((s) => /^npm test$/m.test(s.run ?? ''))).toBeLessThan(publish);
+  });
+
+  it('no doc tells anyone to create an npm token secret any more (publishing is OIDC trusted publishing)', () => {
+    for (const f of ['README.md', 'CHANGELOG.md', 'CONTRIBUTING.md', '.github/workflows/release.yml']) {
+      expect(read(f), f).not.toMatch(/NPM_TOKEN|NODE_AUTH_TOKEN/);
+    }
+    expect(read('CONTRIBUTING.md')).toMatch(/trusted publish/i);
   });
 
   it('release: a guard step fails early, before publish, when package.json has no repository.url (provenance needs it)', () => {
@@ -424,17 +486,18 @@ describe('GitHub workflows (cannot run here: parsed and cross-checked instead)',
     }
   });
 
-  it('release.yml header says repository.url is satisfied (with the exact repo); header and CHANGELOG keep the NPM_TOKEN, public-repo and exact-repo-tag requirements', () => {
+  it('release.yml header says repository.url is satisfied (with the exact repo) and documents the npm Trusted Publishing setup', () => {
     const header = read('.github/workflows/release.yml').split('\n').filter((l) => l.startsWith('#')).join('\n');
     expect(header).toContain('repository.url');
     expect(header).toContain(REPO_URL);
     expect(header).toMatch(/repository\.url[^\n]*(satisfied|is set)/i);
     expect(header).not.toContain('https://github.com/<owner>/<repo>');
-    for (const [label, text] of [['release.yml header', header], ['CHANGELOG', read('CHANGELOG.md')]] as const) {
-      expect(text, label).toContain('NPM_TOKEN');
-      expect(text, label).toMatch(/public/i);
-      expect(text, label).toMatch(/exact/i);
-    }
+    expect(header).toMatch(/Trusted Publish/i);
+    expect(header).toMatch(/OIDC/);
+    expect(header).toMatch(/no (stored )?(npm )?token/i);
+    for (const k of ['pybackenddev', 'agentbudget', 'release.yml', '2 days', '0.1.1', 'public', 'exact']) expect(header, k).toMatch(new RegExp(k, 'i'));
+    expect(header).toMatch(/PUBLIC repository/);
+    expect(read('CHANGELOG.md')).toMatch(/exact/i);
   });
 
   it('release: refuses a tag that does not match package.json version', () => {

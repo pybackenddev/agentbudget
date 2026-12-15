@@ -1,14 +1,20 @@
 name: Release
 
-# Publishing is a deliberate human step: push a tag (git tag v0.1.0 && git push origin v0.1.0).
-# Before the first tag, ALL of these must hold (see CHANGELOG.md):
+# Publishing is a deliberate human step: push a tag (git tag v<version> && git push origin v<version>).
+# This workflow publishes with npm Trusted Publishing (OIDC): there is NO stored npm token and no repository secret.
+# The job gets a short-lived OIDC identity (`id-token: write`) and npm exchanges it for a publish credential.
+# The first release published this way is 0.1.1 (0.1.0 was published once, with a token, and cannot be republished).
+# Before tagging, ALL of these must hold (see CHANGELOG.md):
 #   1. DONE: package.json `repository.url` is set (https://github.com/pybackenddev/agentbudget), so the
 #      repository.url requirement is satisfied. The tag must be pushed to that exact PUBLIC repository:
 #      `npm publish --provenance` compares it with the repository in the OIDC attestation and fails with
 #      E422 when it is different; provenance needs a public repo.
-#   2. the NPM_TOKEN repository secret is set.
-#   3. the scope `@pybackenddev` exists on npm and the token can publish to it (the unscoped names `agent-budget` and
-#      `agentbudget` were rejected by npm: reserved / too similar). The package is `@pybackenddev/agentbudget`.
+#   2. On npmjs.com, package @pybackenddev/agentbudget has a Trusted Publisher configured: provider GitHub Actions,
+#      owner `pybackenddev`, repository `agentbudget`, workflow filename `release.yml` (exact, case-sensitive, this
+#      file), no environment, and "npm publish" allowed. These values must match this workflow exactly.
+#   3. A newly added trusted publisher config is "pending validation": it must complete a publish within 2 days
+#      or it expires and has to be re-created. The first OIDC release (0.1.1) is that publish.
+#   4. The runner needs npm >= 11.5.1 and node >= 22.14 (checked by the "npm / node floor" step below).
 # The "repository.url" step below stays as a guard: it fails early, with a clear message, if (1) regresses.
 
 on:
@@ -16,12 +22,14 @@ on:
     tags: ['v*']
 
 permissions:
-  id-token: write
   contents: read
 
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write # OIDC token for npm Trusted Publishing and provenance
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,10 +45,15 @@ jobs:
           fi
       - name: package.json must set repository.url (npm provenance needs it)
         run: |
-          node -e 'const r=require("./package.json").repository;const u=typeof r==="string"?r:r&&r.url;if(!u){console.error("release blocked: package.json has no repository.url. Set it to the exact https://github.com/<owner>/<repo> of the public repository this tag is pushed to (npm publish --provenance fails with E422 otherwise), then re-tag. Also needed: NPM_TOKEN secret and the final package name; see CHANGELOG.md.");process.exit(1)}'
+          node -e 'const r=require("./package.json").repository;const u=typeof r==="string"?r:r&&r.url;if(!u){console.error("release blocked: package.json has no repository.url. Set it to the exact https://github.com/<owner>/<repo> of the public repository this tag is pushed to (npm publish --provenance fails with E422 otherwise), then re-tag. See CHANGELOG.md.");process.exit(1)}'
+      - name: npm / node floor for Trusted Publishing (npm >= 11.5.1, node >= 22.14)
+        run: |
+          npm install --global 'npm@^11.5.1'
+          npm --version
+          node --version
+          node -e 'const v=(s)=>String(s).replace(/^v/,"").split(".").map(Number);const lt=(a,b)=>{for(let i=0;i<3;i++){if((a[i]||0)!==(b[i]||0))return(a[i]||0)<(b[i]||0)}return false};const n=process.argv[1],d=process.argv[2];if(lt(v(n),[11,5,1])){console.error("npm "+n+" is older than 11.5.1, which npm Trusted Publishing (OIDC) requires");process.exit(1)}if(lt(v(d),[22,14,0])){console.error("node "+String(d).replace(/^v/,"")+" is older than 22.14, which npm Trusted Publishing (OIDC) requires");process.exit(1)}' "$(npm --version)" "$(node --version)"
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # No token: npm authenticates with the job's OIDC identity (Trusted Publisher). Provenance is automatic; the flag is kept.
       - run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

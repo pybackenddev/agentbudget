@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0
 
 First release. Budget awareness for coding agents: a local ledger, a burn-rate forecast, and a one-line "how much is left" that the agent can see.
 
@@ -29,8 +29,8 @@ The package is **`@pybackenddev/agentbudget`**. The command stays `agentbudget` 
 
 ### Known issues / pending human
 
-- Repository: `package.json` sets `repository.url` (`git+https://github.com/pybackenddev/agentbudget.git`), `homepage` and `bugs` to https://github.com/pybackenddev/agentbudget, so the README links to `docs/demo.md` and `CONTRIBUTING.md` resolve on the npm page. The release workflow still cannot publish until the `NPM_TOKEN` repository secret is set, the repository is public, and the release tag is pushed to this exact repository: `npm publish --provenance` fails with E422 when `repository.url` differs from the repository in the OIDC attestation, and provenance needs a public repo. `release.yml` keeps an early guard step that fails when `repository.url` is missing. The demo needs a clone of the repo (the package ships only `dist`, README and LICENSE).
-- TODO(human): publish. Set the `NPM_TOKEN` secret, re-check the name (above), tag `v0.1.0`. Only `npm publish --dry-run` has been run.
+- Repository: `package.json` sets `repository.url` (`git+https://github.com/pybackenddev/agentbudget.git`), `homepage` and `bugs` to https://github.com/pybackenddev/agentbudget, so the README links to `docs/demo.md` and `CONTRIBUTING.md` resolve on the npm page. Publishing needs the repository to be public and the release tag pushed to this exact repository: `npm publish --provenance` fails with E422 when `repository.url` differs from the repository in the OIDC attestation, and provenance needs a public repo. `release.yml` keeps an early guard step that fails when `repository.url` is missing. The demo needs a clone of the repo (the package ships only `dist`, README and LICENSE).
+- Published to npm as `@pybackenddev/agentbudget@0.1.0` with a token; from 0.1.1 the release workflow uses npm Trusted Publishing (OIDC), configured on npm.
 - Bare `npx <pkg> init` refuses without `--yes` (deliberate deviation from the spec, documented in the README): hooks installed from the npx cache break when the cache is evicted; re-running `init` from a global install repairs them.
 - `forecast` prints "No data yet" also when the only data is for expired windows (wording problem, not an empty ledger).
 - Live-session checks pending (everything is tested with synthetic inputs only): `additionalContext` reaching the model, exit 2 blocking a prompt, the real statusline refresh cadence, the OpenCode cost sum matching OpenCode's own total, and the OpenCode plugin spawning `node` from inside OpenCode (Bun). Real-capture replacement of the synthetic fixtures (`scripts/spike/capture.sh`).
