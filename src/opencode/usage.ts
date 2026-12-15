@@ -14,7 +14,7 @@ const fin = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
  * Per-session running totals of OpenCode spend, built by summing the increments carried by
  * `session.step.ended` and `session.usage.recorded`, de-duplicated by the event's top-level `id`.
  *
- * The result is a CUMULATIVE per-session total because that is what `agent-budget snapshot --cost`
+ * The result is a CUMULATIVE per-session total because that is what `agentbudget snapshot --cost`
  * stores for kind `session-cost` (the ledger, session item and daily series all treat `cost_usd` as the
  * session total so far and derive deltas themselves).
  *

@@ -34,7 +34,7 @@ function parseArgs(args: string[]): Opts | null {
 }
 
 /**
- * `agent-budget forecast`: table (default), `--json` (the stable forecastView) or `--line` (the context line).
+ * `agentbudget forecast`: table (default), `--json` (the stable forecastView) or `--line` (the context line).
  * Read-only. A bad flag is exit 2; a ledger failure rejects and main() reports it (exit 1), since this is
  * an interactive command, not a host-agent hot path.
  */

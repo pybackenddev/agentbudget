@@ -6,7 +6,7 @@ import { UsageAccumulator } from './usage.js';
 
 /**
  * OpenCode adapter (pinned @opencode/plugin@2.5.1). Thin by design: every effect goes through the
- * agent-budget CLI contract (see bridge.ts); nothing here may import from src/core. Every hook fails open.
+ * agentbudget CLI contract (see bridge.ts); nothing here may import from src/core. Every hook fails open.
  */
 export interface Handle { idle(): Promise<void>; stop(): void }
 
@@ -69,11 +69,11 @@ export async function setupBudget(ctx: Context, run: Run): Promise<Handle> {
   return { idle: () => writer.idle(), stop: () => abort.abort() };
 }
 
-/** `agent-budget` CLI next to this bundle (dist/plugin.js -> dist/cli.js). */
+/** `agentbudget` CLI next to this bundle (dist/plugin.js -> dist/cli.js). */
 const CLI_PATH = fileURLToPath(new URL('./cli.js', import.meta.url));
 
 export default Plugin.define({
-  id: 'agent-budget',
+  id: 'agentbudget',
   setup: async (ctx) => {
     const h = await setupBudget(ctx, spawnRunner(CLI_PATH));
     return () => h.stop();
