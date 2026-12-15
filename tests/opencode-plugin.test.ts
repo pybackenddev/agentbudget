@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { Run } from '../src/opencode/bridge.js';
 import { setupBudget } from '../src/opencode/plugin.js';
+import { BIN_NAME, PKG_NAME } from '../src/meta.js';
 import { loadFixture, runCli, tmpDb } from './helpers.js';
 
 const fx = JSON.parse(loadFixture('opencode-events.json')) as Record<string, any>;
@@ -48,7 +49,7 @@ function recorder(stdout = ''): { run: Run; calls: string[][] } {
 describe('plugin module', () => {
   it('loads (import succeeds) and default-exports a plugin definition for the pinned API', async () => {
     const mod = await import('../src/opencode/plugin.js');
-    expect(mod.default.id).toBe('agentbudget');
+    expect(mod.default.id).toBe(BIN_NAME);
     expect(typeof mod.default.setup).toBe('function');
   });
 });
@@ -165,6 +166,16 @@ describe('tool.execute.before hook', () => {
 });
 
 describe('import boundary', () => {
+  it('the hand-written name literals in src/opencode are pinned to src/meta.ts (BIN_NAME: command, plugin id, message prefix; never the scoped PKG_NAME)', () => {
+    const dir = join(ROOT, 'src', 'opencode');
+    const text = readdirSync(dir).filter((f) => f.endsWith('.ts')).map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
+    expect(text).toContain(`id: '${BIN_NAME}'`);
+    expect(text).toContain(`\`${BIN_NAME}: \${agent}`);
+    expect(text).toContain(`Runs \`${BIN_NAME} <args>\``);
+    expect(text).not.toContain(PKG_NAME); // the package spec is not used by the plugin; it spawns the sibling dist/cli.js
+    expect(text).not.toMatch(/agent-budget/); // the legacy working title
+  });
+
   it('src/opencode never imports from src/core (CLI contract only) or the commands', () => {
     const dir = join(ROOT, 'src', 'opencode');
     const files = readdirSync(dir).filter((f) => f.endsWith('.ts'));

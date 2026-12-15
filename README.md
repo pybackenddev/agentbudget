@@ -17,7 +17,7 @@ Everything is local: one SQLite file, no server, no telemetry.
 Two commands:
 
 ```bash
-npm i -g agentbudget
+npm i -g @pybackenddev/agentbudget
 agentbudget init
 ```
 
@@ -25,7 +25,7 @@ then use Claude Code as usual. After a few minutes of use, check the forecast wi
 
 `init` edits your Claude Code `settings.json`. It adds a statusline command (which records a snapshot on every refresh) and a `UserPromptSubmit` hook (which injects the budget line). Requires Node >= 22.13.
 
-Running `npx agentbudget init` directly is deliberately refused: the `npx` cache can be evicted, which would break the installed hooks, so `init` prints a message and changes nothing. Install globally as above, or pass `--yes` (`npx agentbudget init --yes`) to install from the cache anyway. Hooks installed that way break when the npx cache is evicted, and re-running `init` from a global install repairs them. Other commands, such as `npx agentbudget forecast`, work through `npx` without any such restriction.
+Running `npx @pybackenddev/agentbudget init` directly is deliberately refused: the `npx` cache can be evicted, which would break the installed hooks, so `init` prints a message and changes nothing. Install globally as above, or pass `--yes` (`npx @pybackenddev/agentbudget init --yes`) to install from the cache anyway. Hooks installed that way break when the npx cache is evicted, and re-running `init` from a global install repairs them. Other commands, such as `npx @pybackenddev/agentbudget forecast`, work through `npx` without any such restriction.
 
 ### Install safety
 
@@ -146,7 +146,7 @@ Add it to your MCP client config:
   "mcpServers": {
     "agentbudget": {
       "command": "npx",
-      "args": ["-y", "agentbudget", "mcp"]
+      "args": ["-y", "@pybackenddev/agentbudget", "mcp"]
     }
   }
 }
@@ -184,15 +184,15 @@ The OpenCode plugin is a thin adapter: it records cost into the same ledger and 
 
 It targets **`@opencode/plugin@2.5.1`** exactly (an optional peer dependency pinned to that version, not a range). The OpenCode plugin API is still changing, so re-check after OpenCode updates.
 
-Install the package (`npm i -g agentbudget`, as above, or add it to the project OpenCode runs in) and add the plugin to your OpenCode config (`opencode.json`):
+Install the package (`npm i -g @pybackenddev/agentbudget`, as above, or add it to the project OpenCode runs in) and add the plugin to your OpenCode config (`opencode.json`):
 
 ```json
 {
-  "plugins": ["agentbudget/opencode"]
+  "plugins": ["@pybackenddev/agentbudget/opencode"]
 }
 ```
 
-The `agentbudget/opencode` entry is the package's `exports["./opencode"]` (`dist/plugin.js`); a test checks that OpenCode's own plugin resolver maps it there, but it has not been run inside a real OpenCode session. If your OpenCode version does not resolve a package subpath in `plugins`, give it the absolute path to `dist/plugin.js` of the installed package instead.
+The `@pybackenddev/agentbudget/opencode` entry is the package's `exports["./opencode"]` (`dist/plugin.js`); a test checks that OpenCode's own plugin resolver maps it there, but it has not been run inside a real OpenCode session. If your OpenCode version does not resolve a package subpath in `plugins`, give it the absolute path to `dist/plugin.js` of the installed package instead.
 
 What it does:
 
@@ -217,7 +217,7 @@ OpenCode can also use the MCP tools. Reuse the server from above in the `mcp` se
   "mcp": {
     "agentbudget": {
       "type": "local",
-      "command": ["npx", "-y", "agentbudget", "mcp"]
+      "command": ["npx", "-y", "@pybackenddev/agentbudget", "mcp"]
     }
   }
 }

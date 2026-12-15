@@ -5,7 +5,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openLedger } from '../src/core/ledger.js';
 import { compactLine, parseStatusline } from '../src/core/statusline.js';
-import { OUR_COMMAND_RE } from '../src/meta.js';
+import { OUR_COMMAND_RE, PKG_NAME } from '../src/meta.js';
 import { loadFixture, runCli } from './helpers.js';
 
 const NOW = 1_797_280_000;
@@ -221,7 +221,7 @@ describe('init / uninstall e2e', () => {
   it('a cliPath containing /_npx/ without --yes: exit 1, nothing written; with --yes proceeds', async () => {
     const s = scratch();
     const root = resolve(import.meta.dirname, '..');
-    const fake = join(s.dir, '_npx', 'abc123', 'node_modules', 'agentbudget');
+    const fake = join(s.dir, '_npx', 'abc123', 'node_modules', PKG_NAME);
     mkdirSync(fake, { recursive: true });
     cpSync(join(root, 'dist'), join(fake, 'dist'), { recursive: true });
     symlinkSync(join(root, 'node_modules'), join(fake, 'node_modules'));
@@ -240,6 +240,41 @@ describe('init / uninstall e2e', () => {
     const yes = await run('--yes');
     expect(yes.code).toBe(0);
     expect(read(s).statusLine.command).toContain('/_npx/');
+    expect(read(s).statusLine.command).toMatch(OUR_COMMAND_RE); // the scoped _npx layout is recognised as ours
+    expect((await runCli(['uninstall'], { env: s.env })).code).toBe(0);
+    expect(existsSync(s.state)).toBe(false);
+  });
+
+  it('a global install under the scoped package dir (<prefix>/lib/node_modules/@scope/pkg): init, re-init, chain and uninstall round-trip', async () => {
+    const root = resolve(import.meta.dirname, '..');
+    const orig = { statusLine: { type: 'command', command: "printf 'USER'", padding: 0 }, permissions: { allow: ['a'] } };
+    const s = scratch();
+    put(s, orig);
+    const pkg = join(s.dir, 'prefix', 'lib', 'node_modules', PKG_NAME);
+    mkdirSync(pkg, { recursive: true });
+    cpSync(join(root, 'dist'), join(pkg, 'dist'), { recursive: true });
+    symlinkSync(join(root, 'node_modules'), join(pkg, 'node_modules'));
+    expect(pkg).toContain(`/node_modules/${PKG_NAME}`);
+    const run = (...a: string[]) => new Promise<{ code: number; stdout: string; stderr: string }>((res, rej) => {
+      const c = spawn(process.execPath, [join(pkg, 'dist', 'cli.js'), ...a], { env: { PATH: process.env.PATH, HOME: s.dir, ...s.env } });
+      let stdout = ''; let stderr = '';
+      c.stdout.on('data', (d) => (stdout += d)); c.stderr.on('data', (d) => (stderr += d));
+      c.on('error', rej); c.on('close', (code) => res({ code: code ?? -1, stdout, stderr }));
+    });
+    expect((await run('init', '--dry-run')).code).toBe(0);
+    expect(read(s)).toEqual(orig); // dry run changed nothing
+    expect((await run('init')).code).toBe(0);
+    const j = read(s);
+    expect(j.statusLine.command).toContain(`/node_modules/${PKG_NAME}/dist/cli.js`);
+    expect(j.statusLine.command).toMatch(OUR_COMMAND_RE);
+    expect(j.hooks.UserPromptSubmit[0].hooks[0].command).toMatch(OUR_COMMAND_RE);
+    expect(stateOf(s).previousStatusLine.command).toBe("printf 'USER'"); // the user's statusline was saved, not lost
+    const again = await run('init'); // recognised as already installed, not "foreign" and not duplicated
+    expect(again.code).toBe(0);
+    expect(read(s).hooks.UserPromptSubmit).toHaveLength(1);
+    expect((await run('uninstall')).code).toBe(0);
+    expect(read(s)).toEqual(orig);
+    expect(existsSync(s.state)).toBe(false);
   });
 
   it('init backs up an existing settings.json byte-identically (file bytes compared) before modifying it', async () => {

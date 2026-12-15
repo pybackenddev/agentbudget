@@ -80,9 +80,19 @@ describe('package.json', () => {
     expect((JSON.parse(read('package.json')) as { license: string }).license).toBe('MIT');
   });
 
-  it('bin key is the command name (the PKG_NAME without its scope) and points at dist/cli.js', () => {
+  it('bin key is the command name BIN_NAME (not the scoped PKG_NAME) and points at dist/cli.js', () => {
     expect(PKG.bin).toEqual({ [BIN_NAME]: 'dist/cli.js' });
-    expect(PKG_NAME.endsWith(BIN_NAME)).toBe(true);
+    expect(BIN_NAME).toBe('agentbudget');
+    expect(PKG_NAME).toBe(`@pybackenddev/${BIN_NAME}`);
+    expect(Object.keys(PKG.bin)).not.toContain(PKG_NAME);
+  });
+
+  it('is a scoped package published publicly (npm rejected the unscoped names): publishConfig.access is public', () => {
+    expect(PKG_NAME).toMatch(/^@[a-z0-9-]+\/[a-z0-9-]+$/);
+    expect((JSON.parse(read('package.json')) as { publishConfig?: unknown }).publishConfig).toEqual({ access: 'public' });
+    const lock = JSON.parse(read('package-lock.json')) as { name: string; packages: Record<string, { name: string }> };
+    expect(lock.name).toBe(PKG_NAME);
+    expect(lock.packages['']!.name).toBe(PKG_NAME);
   });
 
   it('engines.node equals NODE_FLOOR; @types/node is pinned to the runtime floor major', () => {
@@ -116,6 +126,7 @@ describe('package.json', () => {
     expect(log).not.toContain('TODO(human): repository URL');
     expect(log).not.toMatch(/no remote yet|no `repository`/);
     expect(log).toContain(`\`${PKG_NAME}\``);
+    expect(log).toMatch(/too similar/); // why the name is scoped
     expect(log).toContain(REPO_URL);
     expect(log).toContain('NPM_TOKEN');
     expect(log).toMatch(/public/i);

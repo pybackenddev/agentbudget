@@ -18,12 +18,14 @@ First release. Budget awareness for coding agents: a local ledger, a burn-rate f
 
 ### Package name
 
-The package is named `agentbudget` (command `agentbudget`, MCP/OpenCode entry `agentbudget/opencode`). The working title `agent-budget` is a reserved 0.0.1 placeholder on npm, so it cannot be published. `npm view agentbudget` returned 404 on 2026-12-15; free now is not reserved, so re-check right before publishing.
+The package is **`@pybackenddev/agentbudget`**. The command stays `agentbudget` (the `bin` key, the `[agentbudget]` hook-line prefix, usage text); the scope is the package identity only (`npm i -g @pybackenddev/agentbudget`, `npx -y @pybackenddev/agentbudget mcp`, OpenCode plugin entry `@pybackenddev/agentbudget/opencode`). `package.json` sets `publishConfig.access` to `public` because scoped packages default to restricted.
 
-- Installs written under the working title `agent-budget` are still recognised by `init`/`uninstall` (`OUR_COMMAND_RE` accepts both names), so no one has to reinstall to uninstall cleanly.
-- The context line prefix is now `[agentbudget]` (it follows the command name). Data paths are unchanged (`agent-budget/ledger.db`, `config.json`, `install.json`, `*.agent-budget-bak-*`), so existing ledgers and backups keep working.
-- History: the candidates checked on 2026-12-15 were `agent-budget` (taken, `0.0.1` "Reserved"), `agent-budget-cli`, `agentbudget`, `budget-for-agents` and `agent-budget-ledger` (all free, 404).
-- A scoped name (`@<you>/agentbudget`) would keep the `bin` key `agentbudget` (`BIN_NAME` in `src/meta.ts` strips the scope). The rename checklist is in [CONTRIBUTING.md](CONTRIBUTING.md#renaming-the-package) and `tests/package.test.ts` fails on a half-done rename.
+- Why scoped: npm rejected both unscoped names. `agent-budget` is a reserved `0.0.1` placeholder, and publishing `agentbudget` failed with `403 Package name too similar to existing package agent-budget`. npm itself suggested `@pybackenddev/agentbudget`.
+- `OUR_COMMAND_RE` accepts the scoped install layouts (`.../node_modules/@pybackenddev/agentbudget/dist/cli.js` for a global install, the same under `_npx/<hash>/` for the npx cache), dev checkouts (`.../agentbudget/dist/cli.js`) and the earlier names. A directory under another scope (`@someoneelse/agentbudget`) is NOT ours.
+- Installs written under the working title `agent-budget` or the unscoped `agentbudget` are still recognised by `init`/`uninstall`, so no one has to reinstall to uninstall cleanly.
+- The context line prefix is `[agentbudget]` (it follows the command name). Data paths are unchanged (`agent-budget/ledger.db`, `config.json`, `install.json`, `*.agent-budget-bak-*`), so existing ledgers and backups keep working.
+- History: the candidates checked on 2026-12-15 were `agent-budget` (taken, `0.0.1` "Reserved"), `agent-budget-cli`, `agentbudget` (looked free, then rejected as too similar at publish time), `budget-for-agents` and `agent-budget-ledger`.
+- The rename checklist is in [CONTRIBUTING.md](CONTRIBUTING.md#renaming-the-package) and `tests/package.test.ts` fails on a half-done rename.
 
 ### Known issues / pending human
 

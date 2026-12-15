@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { OUR_COMMAND_RE } from '../src/meta.js';
+import { OUR_COMMAND_RE, PKG_NAME, ourCommandRe } from '../src/meta.js';
 import {
   applyPlan, planInstall, planUninstall, readState, settingsPath, statePath, writeState,
   type InstallState, type Mode,
@@ -88,6 +88,45 @@ describe('planInstall', () => {
     const ups = (p.next.hooks as typeof cur.hooks).UserPromptSubmit;
     expect(ups).toHaveLength(1);
     expect(ups[0]!.hooks[0]!.command).toBe(OUR_HOOK);
+  });
+
+  it('OUR_COMMAND_RE and the scoped package (PKG_NAME): real install layouts are ours, other scopes and look-alikes are not', () => {
+    const ours = [
+      `node "/usr/lib/node_modules/${PKG_NAME}/dist/cli.js" statusline --chain`,
+      `node "/h/.npm/_npx/0a1b2c3d/node_modules/${PKG_NAME}/dist/cli.js" hook`,
+      `node "/opt/homebrew/lib/node_modules/${PKG_NAME}/dist/cli.js" statusline --silent`,
+      `node "/a b/\\$HOME/\\"q\\"/node_modules/${PKG_NAME}/dist/cli.js" hook`,
+      `npx -y ${PKG_NAME} hook`, `npx ${PKG_NAME} statusline --chain`, `${PKG_NAME} hook`,
+      'node "/home/u/agent-budget/dist/cli.js" hook', 'node "/home/u/agentbudget/dist/cli.js" statusline', // dev checkouts
+      'node "/usr/lib/node_modules/agent-budget/dist/cli.js" hook', // legacy global install
+    ];
+    for (const c of ours) expect(OUR_COMMAND_RE.test(c), c).toBe(true);
+    const foreign = [
+      'node "/x/@someoneelse/agentbudget/dist/cli.js" hook',
+      'node "/x/@someoneelse/agent-budget/dist/cli.js" statusline',
+      'node "/home/u/agent-budget-notes/othertool/dist/cli.js" hook',
+      'node "/x/@pybackenddev/othertool/dist/cli.js" hook',
+      'node "/x/@pybackenddev/agentbudget/sub/dist/cli.js" hook',
+      'node "/x/@pybackenddev/agentbudget/dist/cli.js" hook; rm -rf ~',
+      'npx -y @someoneelse/agentbudget hook',
+      '/x/@someoneelse/agentbudget hook',
+      '@someoneelse/agentbudget hook',
+      'ccusage statusline; @pybackenddev/agentbudget statusline',
+      'echo @pybackenddev/agentbudget hook',
+      'node "/x/@pybackenddev/agentbudget/dist/cli.js" snapshot',
+      'node "/x/@pybackenddev-evil/agentbudget/dist/cli.js" hook',
+      'node "/x/@pybackenddev/agent-budget/dist/cli.js" hook', // never a published package
+    ];
+    for (const c of foreign) expect(OUR_COMMAND_RE.test(c), c).toBe(false);
+  });
+
+  it('ourCommandRe escapes `@` and `/` (and other regex metacharacters) in names, so they only match literally', () => {
+    const re = ourCommandRe(['@sc.pe/pkg+x']);
+    expect(re.test('node "/n/@sc.pe/pkg+x/dist/cli.js" hook')).toBe(true);
+    expect(re.test('node "/n/@scXpe/pkg+x/dist/cli.js" hook')).toBe(false); // `.` is literal
+    expect(re.test('node "/n/@sc.pe/pkgx/dist/cli.js" hook')).toBe(false); // `+` is literal
+    expect(re.test('node "/n/sc.pe/pkg+x/dist/cli.js" hook')).toBe(false); // the `@` is required
+    expect(re.source).toContain('@sc\\.pe\\/pkg\\+x');
   });
 
   it('OUR_COMMAND_RE table (precise, anchored): ours match, foreign and composite commands do not', () => {

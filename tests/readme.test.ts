@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadConfig } from '../src/core/config.js';
-import { PKG_NAME } from '../src/meta.js';
+import { BIN_NAME, PKG_NAME } from '../src/meta.js';
 import { Host } from '@opencode/plugin/host';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -41,7 +41,7 @@ describe('README content', () => {
     'Blocking is OFF by default',
     'API-key',
     '## Uninstall',
-    `${PKG_NAME} uninstall`,
+    `${BIN_NAME} uninstall`,
     '@opencode/plugin@2.5.1',
     `${PKG_NAME}/opencode`,
     'not been run inside a real OpenCode',
@@ -84,17 +84,17 @@ describe('README content', () => {
   });
 
   it('only uses real subcommands in code fences (stops docs/CLI drift)', () => {
-    const re = new RegExp(`(?<![\\w/.-])${PKG_NAME}[ \\t]+([a-z][\\w-]*)`, 'g');
+    const re = new RegExp(`(?<![\\w/.@-])${BIN_NAME}[ \\t]+([a-z][\\w-]*)`, 'g');
     const seen: string[] = [];
     for (const f of fences(README)) for (const m of f.body.matchAll(re)) seen.push(m[1]!);
     expect(seen.length).toBeGreaterThan(5);
-    for (const sub of seen) expect(COMMANDS, `unknown subcommand in README: ${PKG_NAME} ${sub}`).toContain(sub);
+    for (const sub of seen) expect(COMMANDS, `unknown subcommand in README: ${BIN_NAME} ${sub}`).toContain(sub);
   });
 
   it('the MCP snippet is valid JSON and uses the package name', () => {
     const f = fences(README).find((x) => x.lang === 'json' && x.body.includes('mcpServers'));
     expect(f, 'no mcpServers fence').toBeDefined();
-    expect(JSON.parse(f!.body)).toEqual({ mcpServers: { [PKG_NAME]: { command: 'npx', args: ['-y', PKG_NAME, 'mcp'] } } });
+    expect(JSON.parse(f!.body)).toEqual({ mcpServers: { [BIN_NAME]: { command: 'npx', args: ['-y', PKG_NAME, 'mcp'] } } });
   });
 
   it('the config example validates against the real strict schema and covers every key', () => {
@@ -122,7 +122,7 @@ describe('README content', () => {
     expect(pkg.devDependencies!['@opencode/plugin']).toBe(v);
     const s = section(README, 'OpenCode');
     expect(s).toContain(`@opencode/plugin@${v}`);
-    expect(s).toContain(`${PKG_NAME} forecast --agent opencode`);
+    expect(s).toContain(`${BIN_NAME} forecast --agent opencode`);
     for (const k of ['pending a human', 'restarts from 0', 'OFF by default', 'AGENT_BUDGET_NODE', 'on Bun', 'Parallel OpenCode sessions', '--session', 'v1.1', '15 seconds']) expect(s, k).toContain(k);
     expect(README).not.toContain('OpenCode support: v1.1');
   });
@@ -130,13 +130,13 @@ describe('README content', () => {
   it('the OpenCode config snippets are valid JSON and use the package name', () => {
     const js = fences(section(README, 'OpenCode')).filter((x) => x.lang === 'json').map((x) => JSON.parse(x.body) as Record<string, any>);
     expect(js[0]).toEqual({ plugins: [`${PKG_NAME}/opencode`] });
-    expect(js[1]).toEqual({ mcp: { [PKG_NAME]: { type: 'local', command: ['npx', '-y', PKG_NAME, 'mcp'] } } });
+    expect(js[1]).toEqual({ mcp: { [BIN_NAME]: { type: 'local', command: ['npx', '-y', PKG_NAME, 'mcp'] } } });
   });
 
   it('the documented plugin entry resolves through the OpenCode host to the built plugin (exports["./opencode"])', () => {
     const dir = mkdtempSync(join(tmpdir(), 'agentbudget-host-'));
     try {
-      mkdirSync(join(dir, 'node_modules'));
+      mkdirSync(dirname(join(dir, 'node_modules', PKG_NAME)), { recursive: true }); // creates the @scope dir
       symlinkSync(ROOT, join(dir, 'node_modules', PKG_NAME), 'dir');
       expect(Host.resolve({ directory: dir, name: `${PKG_NAME}/opencode` }).server).toBe(pathToFileURL(join(ROOT, 'dist', 'plugin.js')).href);
     } finally {

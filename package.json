@@ -1,5 +1,5 @@
 {
-  "name": "agentbudget",
+  "name": "@pybackenddev/agentbudget",
   "version": "0.1.0",
   "description": "Budget awareness for coding agents (Claude Code, OpenCode)",
   "license": "MIT",
@@ -21,6 +21,9 @@
     "agents"
   ],
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
   "bin": {
     "agentbudget": "dist/cli.js"
   },
