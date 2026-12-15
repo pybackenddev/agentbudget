@@ -1,0 +1,8 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "/tmp/fake-claude/projects/-tmp-fake-project/00000000-0000-4000-8000-000000000001.jsonl",
+  "cwd": "/tmp/fake-project",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "Write a function to calculate the factorial of a number"
+}

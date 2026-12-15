@@ -1,0 +1,37 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "prompt_id": "00000000-0000-4000-8000-0000000000a1",
+  "transcript_path": "/tmp/fake-claude/projects/-tmp-fake-project/00000000-0000-4000-8000-000000000001.jsonl",
+  "cwd": "/tmp/fake-project",
+  "model": {
+    "id": "claude-fake-model",
+    "display_name": "Fake Model"
+  },
+  "workspace": {
+    "current_dir": "/tmp/fake-project",
+    "project_dir": "/tmp/fake-project",
+    "added_dirs": []
+  },
+  "version": "0.0.0-synthetic",
+  "cost": {
+    "total_cost_usd": 0.01234,
+    "total_duration_ms": 45000,
+    "total_api_duration_ms": 2300,
+    "total_lines_added": 156,
+    "total_lines_removed": 23
+  },
+  "context_window": {
+    "total_input_tokens": 15500,
+    "total_output_tokens": 1200,
+    "context_window_size": 200000,
+    "used_percentage": 8,
+    "remaining_percentage": 92,
+    "current_usage": {
+      "input_tokens": 8500,
+      "output_tokens": 1200,
+      "cache_creation_input_tokens": 5000,
+      "cache_read_input_tokens": 2000
+    }
+  },
+  "exceeds_200k_tokens": false
+}

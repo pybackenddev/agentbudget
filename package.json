@@ -1,0 +1,58 @@
+{
+  "name": "agent-budget",
+  "version": "0.1.0",
+  "description": "Budget awareness for coding agents (Claude Code, OpenCode)",
+  "license": "MIT",
+  "keywords": [
+    "claude-code",
+    "opencode",
+    "budget",
+    "forecast",
+    "statusline",
+    "mcp",
+    "agents"
+  ],
+  "type": "module",
+  "bin": {
+    "agent-budget": "dist/cli.js"
+  },
+  "exports": {
+    "./opencode": {
+      "import": "./dist/plugin.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "2.5.1",
+    "@types/node": "^22.20.8",
+    "tsup": "^9.0.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
+  },
+  "peerDependencies": {
+    "@opencode/plugin": "2.5.1"
+  },
+  "peerDependenciesMeta": {
+    "@opencode/plugin": {
+      "optional": true
+    }
+  }
+}

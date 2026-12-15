@@ -1,0 +1,44 @@
+name: Release
+
+# Publishing is a deliberate human step: push a tag (git tag v0.1.0 && git push origin v0.1.0).
+# This workflow CANNOT pass until ALL of these are done (see CHANGELOG.md, TODO(human)):
+#   1. package.json `repository.url` is set to the exact https://github.com/<owner>/<repo> of the PUBLIC
+#      repository the tag is pushed to. `npm publish --provenance` compares it with the repository in the OIDC
+#      attestation and fails with E422 when it is missing or different; provenance needs a public repo.
+#   2. the NPM_TOKEN repository secret is set.
+#   3. the final package name is chosen (agent-budget is a reserved placeholder on npm).
+# The "repository.url" step below fails early, with a clear message, when (1) is not done.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+      - name: Tag must match package.json version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "tag ${GITHUB_REF_NAME} does not match package.json version v${version}" >&2
+            exit 1
+          fi
+      - name: package.json must set repository.url (npm provenance needs it)
+        run: |
+          node -e 'const r=require("./package.json").repository;const u=typeof r==="string"?r:r&&r.url;if(!u){console.error("release blocked: package.json has no repository.url. Set it to the exact https://github.com/<owner>/<repo> of the public repository this tag is pushed to (npm publish --provenance fails with E422 otherwise), then re-tag. Also needed: NPM_TOKEN secret and the final package name; see CHANGELOG.md.");process.exit(1)}'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

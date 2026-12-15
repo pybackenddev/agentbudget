@@ -1,0 +1,111 @@
+{
+  "_comment": "synthetic - from pinned type definitions (@opencode/plugin@2.5.1, @opencode/schema@2.5.1). Fake values only; field names verified by tsc against the pinned package (see docs/spike/2026-12-14-findings.md). Task 8 added usageRecordedEvent, usageUpdatedEvent (cross-check only, never summed) and the sessionTitle* labels below; ids/values are invented.",
+  "pinned": "@opencode/plugin@2.5.1",
+  "costBearingEvent": {
+    "id": "evt_00000000000000000000000001",
+    "created": 1797274200000,
+    "type": "session.step.ended",
+    "data": {
+      "sessionID": "ses_00000000000000000000000001",
+      "assistantMessageID": "msg_00000000000000000000000001",
+      "finish": "stop",
+      "cost": 0.0123,
+      "tokens": {
+        "input": 1200,
+        "output": 340,
+        "reasoning": 0,
+        "cache": {
+          "read": 800,
+          "write": 150
+        }
+      }
+    }
+  },
+  "costBearingAssistantMessage": {
+    "id": "msg_00000000000000000000000001",
+    "type": "assistant",
+    "agent": "build",
+    "model": {
+      "id": "fake-model",
+      "providerID": "fake-provider"
+    },
+    "finish": "stop",
+    "cost": 0.0123,
+    "tokens": {
+      "input": 1200,
+      "output": 340,
+      "reasoning": 0,
+      "cache": {
+        "read": 800,
+        "write": 150
+      }
+    }
+  },
+  "systemContextHookInput": {
+    "hook": "session.hook(\"context\")",
+    "sessionID": "ses_00000000000000000000000001",
+    "agent": "build",
+    "model": {
+      "id": "fake-model",
+      "providerID": "fake-provider"
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You are a coding agent."
+      }
+    ],
+    "messages": [],
+    "options": {},
+    "tools": {}
+  },
+  "toolExecuteBeforeInput": {
+    "hook": "tool.hook(\"execute.before\")",
+    "tool": "bash",
+    "codemode": false,
+    "sessionID": "ses_00000000000000000000000001",
+    "agent": "build",
+    "messageID": "msg_00000000000000000000000001",
+    "id": "call_00000000000000000000000001",
+    "input": {
+      "command": "echo hello"
+    }
+  },
+  "usageRecordedEvent": {
+    "id": "evt_00000000000000000000000002",
+    "created": 1797274260000,
+    "type": "session.usage.recorded",
+    "data": {
+      "sessionID": "ses_00000000000000000000000001",
+      "source": "title",
+      "cost": 0.0007,
+      "tokens": {
+        "input": 90,
+        "output": 12,
+        "reasoning": 0,
+        "cache": {
+          "read": 0,
+          "write": 0
+        }
+      }
+    }
+  },
+  "usageUpdatedEvent": {
+    "id": "evt_00000000000000000000000003",
+    "created": 1797274261000,
+    "type": "session.usage.updated",
+    "data": {
+      "sessionID": "ses_00000000000000000000000001",
+      "cost": 0.013,
+      "tokens": {
+        "input": 1290,
+        "output": 352,
+        "reasoning": 0,
+        "cache": {
+          "read": 800,
+          "write": 150
+        }
+      }
+    }
+  }
+}
