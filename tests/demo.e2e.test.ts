@@ -14,8 +14,8 @@ function runDemo(env: NodeJS.ProcessEnv): { stdout: string; stderr: string; stat
 
 describe('scripts/demo.sh', () => {
   it('exits 0, shows the warning and forecast, and never touches HOME or the caller-provided paths', () => {
-    const home = mkdtempSync(join(tmpdir(), 'agent-budget-demo-home-'));
-    const outside = mkdtempSync(join(tmpdir(), 'agent-budget-demo-outside-'));
+    const home = mkdtempSync(join(tmpdir(), 'agentbudget-demo-home-'));
+    const outside = mkdtempSync(join(tmpdir(), 'agentbudget-demo-outside-'));
     try {
       const r = runDemo({
         HOME: home,
@@ -25,7 +25,7 @@ describe('scripts/demo.sh', () => {
       });
       expect(r.stderr).toBe('');
       expect(r.status).toBe(0);
-      expect(r.stdout).toContain('[agent-budget] WARNING:');
+      expect(r.stdout).toContain('[agentbudget] WARNING:');
       expect(r.stdout).toContain('limit in ~');
       expect(r.stdout).toContain('claude-code');
       // The temp "real" HOME is untouched: no ~/.claude (so no settings.json), nothing at all.
@@ -40,8 +40,8 @@ describe('scripts/demo.sh', () => {
   });
 
   it('is safe with a bare environment (no AGENT_BUDGET_* set) and cleans up after itself', () => {
-    const home = mkdtempSync(join(tmpdir(), 'agent-budget-demo-home-'));
-    const tmp = mkdtempSync(join(tmpdir(), 'agent-budget-demo-tmp-'));
+    const home = mkdtempSync(join(tmpdir(), 'agentbudget-demo-home-'));
+    const tmp = mkdtempSync(join(tmpdir(), 'agentbudget-demo-tmp-'));
     try {
       const r = runDemo({ HOME: home, TMPDIR: tmp });
       expect(r.status).toBe(0);
@@ -54,7 +54,7 @@ describe('scripts/demo.sh', () => {
   });
 
   it('prints the same daily line in every time zone (TZ is pinned)', () => {
-    const home = mkdtempSync(join(tmpdir(), 'agent-budget-demo-home-'));
+    const home = mkdtempSync(join(tmpdir(), 'agentbudget-demo-home-'));
     try {
       const daily = (tz: string): string => {
         const r = runDemo({ HOME: home, TZ: tz });

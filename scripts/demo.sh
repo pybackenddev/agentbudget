@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agent-budget demo: a 5-hour plan window climbing 10% -> 82% over 75 simulated minutes.
+# agentbudget demo: a 5-hour plan window climbing 10% -> 82% over 75 simulated minutes.
 #
 # Synthetic statusline JSON only; a simulated clock (AGENT_BUDGET_NOW). SAFE TO RUN DIRECTLY: it makes
 # its own temp dir, points HOME and every AGENT_BUDGET_* path into it, and removes it on exit. It never
@@ -12,7 +12,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CLI="${AGENT_BUDGET_CLI:-$ROOT/dist/cli.js}"
 [ -f "$CLI" ] || { echo "demo: $CLI not found; run 'npm run build' first" >&2; exit 1; }
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/agent-budget-demo.XXXXXX")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/agentbudget-demo.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 # Isolation: everything below resolves inside $WORK, whatever the caller's environment was.
@@ -47,7 +47,7 @@ echo "recorded $((MINUTES / STEP_MIN + 1)) snapshots, ${FROM_PCT}% -> ${TO_PCT}%
 
 NOW=$((START + MINUTES * 60))
 echo
-echo "== agent-budget forecast =="
+echo "== agentbudget forecast =="
 AGENT_BUDGET_NOW=$NOW cli forecast
 
 echo

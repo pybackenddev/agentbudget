@@ -101,7 +101,7 @@ describe('README content', () => {
     const f = fences(section(README, 'Configuration')).find((x) => x.lang === 'json');
     expect(f, 'no json fence in Configuration').toBeDefined();
     const example = JSON.parse(f!.body) as Record<string, unknown>;
-    const dir = mkdtempSync(join(tmpdir(), 'agent-budget-readme-'));
+    const dir = mkdtempSync(join(tmpdir(), 'agentbudget-readme-'));
     try {
       const file = join(dir, 'config.json');
       writeFileSync(file, f!.body);
@@ -134,7 +134,7 @@ describe('README content', () => {
   });
 
   it('the documented plugin entry resolves through the OpenCode host to the built plugin (exports["./opencode"])', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'agent-budget-host-'));
+    const dir = mkdtempSync(join(tmpdir(), 'agentbudget-host-'));
     try {
       mkdirSync(join(dir, 'node_modules'));
       symlinkSync(ROOT, join(dir, 'node_modules', PKG_NAME), 'dir');

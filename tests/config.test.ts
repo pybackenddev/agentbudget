@@ -8,7 +8,7 @@ const dirs: string[] = [];
 afterEach(() => { while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true }); });
 
 function cfgFile(content: string): { env: NodeJS.ProcessEnv; path: string } {
-  const dir = mkdtempSync(join(tmpdir(), 'agent-budget-cfg-'));
+  const dir = mkdtempSync(join(tmpdir(), 'agentbudget-cfg-'));
   dirs.push(dir);
   const path = join(dir, 'config.json');
   writeFileSync(path, content);
@@ -17,7 +17,7 @@ function cfgFile(content: string): { env: NodeJS.ProcessEnv; path: string } {
 
 describe('loadConfig', () => {
   it('missing file returns DEFAULT_CONFIG with error null', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'agent-budget-cfg-'));
+    const dir = mkdtempSync(join(tmpdir(), 'agentbudget-cfg-'));
     dirs.push(dir);
     const r = loadConfig({ AGENT_BUDGET_CONFIG: join(dir, 'nope.json') });
     expect(r.error).toBeNull();
@@ -82,7 +82,7 @@ describe('loadConfig', () => {
   });
 
   it('a directory in place of the file is an error, not a throw', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'agent-budget-cfg-'));
+    const dir = mkdtempSync(join(tmpdir(), 'agentbudget-cfg-'));
     dirs.push(dir);
     const r = loadConfig({ AGENT_BUDGET_CONFIG: dir });
     expect(r.error).not.toBeNull();

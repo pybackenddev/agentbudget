@@ -7,7 +7,7 @@ import type { Io } from '../src/io.js';
 const ROOT = resolve(import.meta.dirname, '..');
 
 export function tmpDb(): { path: string; cleanup(): void } {
-  const dir = mkdtempSync(join(tmpdir(), 'agent-budget-test-'));
+  const dir = mkdtempSync(join(tmpdir(), 'agentbudget-test-'));
   return { path: join(dir, 'ledger.db'), cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
@@ -34,7 +34,7 @@ export function runCli(
 ): Promise<{ stdout: string; stderr: string; code: number; ms: number }> {
   return new Promise((res, rej) => {
     const t0 = performance.now();
-    const home = mkdtempSync(join(tmpdir(), 'agent-budget-home-'));
+    const home = mkdtempSync(join(tmpdir(), 'agentbudget-home-'));
     const child = spawn(process.execPath, [join(ROOT, 'dist', 'cli.js'), ...args], {
       env: { PATH: process.env.PATH, HOME: home, ...o.env },
     });

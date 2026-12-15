@@ -78,7 +78,7 @@ function commitInstall(io: Io, file: string, plan: Plan, o: { now: number; expec
   if (backupPath) io.stdout(`backup: ${backupPath}\n`);
 }
 
-/** `agent-budget init`. Exit 0 ok, 1 refused/failed (stderr explains), 2 bad usage. */
+/** `agentbudget init`. Exit 0 ok, 1 refused/failed (stderr explains), 2 bad usage. */
 export const runInit: CommandFn = async (args, io) => {
   const flags = parseFlags(args, ['--dry-run', '--silent', '--chain', '--no-statusline', '--no-hook', '--yes']);
   const exclusive = ['--silent', '--chain', '--no-statusline'].filter((f) => flags?.has(f));
@@ -106,7 +106,7 @@ export const runInit: CommandFn = async (args, io) => {
   return 0;
 };
 
-/** `agent-budget uninstall`: remove our entries and restore the user's previous statusLine. */
+/** `agentbudget uninstall`: remove our entries and restore the user's previous statusLine. */
 export const runUninstall: CommandFn = async (args, io) => {
   const flags = parseFlags(args, ['--dry-run']);
   if (!flags) { io.stderr(USAGE); return 2; }

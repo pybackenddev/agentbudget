@@ -101,7 +101,11 @@ describe('planInstall', () => {
       'node "/home/u/agent-budget-notes/agent-budget/dist/cli.js" hook',
       'node "/Users/me/My Tools/agent-budget-v1/dist/cli.js" statusline --silent',
     ];
-    for (const c of ours) expect(OUR_COMMAND_RE.test(c), c).toBe(true);
+    // current name: every legacy-named fixture above has an `agentbudget` twin; legacy installs stay ours
+    const renamed = ours.map((c) => c.replaceAll('agent-budget', 'agentbudget'));
+    for (const c of [...ours, ...renamed, 'node "/usr/lib/node_modules/agentbudget/dist/cli.js" hook', 'npx -y agentbudget hook']) {
+      expect(OUR_COMMAND_RE.test(c), c).toBe(true);
+    }
     const foreign = [
       'ccusage statusline', 'node /other/thing.js hook',
       'node /other/dist/cli.js hook', 'node /other/dist/cli.js statusline',
@@ -119,7 +123,9 @@ describe('planInstall', () => {
       'node "/home/u/agent-budget/node_modules/othertool/dist/cli.js" hook',
       'node "/x/agent-budget/sub/dist/cli.js" statusline --chain',
     ];
-    for (const c of foreign) expect(OUR_COMMAND_RE.test(c), c).toBe(false);
+    for (const c of [...foreign, ...foreign.map((c) => c.replaceAll('agent-budget', 'agentbudget'))]) {
+      expect(OUR_COMMAND_RE.test(c), c).toBe(false);
+    }
   });
 
   it('a foreign `dist/cli.js hook` is preserved verbatim; ours is appended alongside, never rewritten', () => {
@@ -260,7 +266,7 @@ describe('paths, state and applyPlan (scratch dir only)', () => {
   const dirs: string[] = [];
   afterEach(() => { while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true }); });
   function scratch(): { dir: string; env: NodeJS.ProcessEnv; file: string } {
-    const dir = mkdtempSync(join(tmpdir(), 'agent-budget-settings-'));
+    const dir = mkdtempSync(join(tmpdir(), 'agentbudget-settings-'));
     dirs.push(dir);
     const env: NodeJS.ProcessEnv = { CLAUDE_CONFIG_DIR: join(dir, 'claude'), XDG_CONFIG_HOME: join(dir, 'xdg'), HOME: join(dir, 'home') };
     const file = settingsPath(env);

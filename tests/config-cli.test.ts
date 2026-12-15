@@ -10,7 +10,7 @@ const dirs: string[] = [];
 afterEach(() => { while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true }); });
 
 function setup(content?: string): { env: NodeJS.ProcessEnv; path: string } {
-  const dir = mkdtempSync(join(tmpdir(), 'agent-budget-cc-'));
+  const dir = mkdtempSync(join(tmpdir(), 'agentbudget-cc-'));
   dirs.push(dir);
   const path = join(dir, 'config.json');
   if (content !== undefined) writeFileSync(path, content);
@@ -70,7 +70,7 @@ describe('config usage', () => {
     const r = await run(args, setup().env);
     expect(r.code).toBe(2);
     expect(r.out).toBe('');
-    expect(r.err).toContain('usage: agent-budget config');
+    expect(r.err).toContain('usage: agentbudget config');
   });
 
   it('built CLI: path prints with clean stderr', async () => {

@@ -12,7 +12,7 @@ export function onStdinGone(stdin: NodeJS.EventEmitter, cb: () => void): void {
 }
 
 /**
- * `agent-budget mcp`: serve the read-only budget tools over stdio. stdout carries ONLY protocol frames; every
+ * `agentbudget mcp`: serve the read-only budget tools over stdio. stdout carries ONLY protocol frames; every
  * diagnostic goes to errors.log/stderr. The SDK is imported here, lazily, so the hot paths never load it.
  * A startup failure rejects (main() reports it, exit 1); tool failures become MCP error results instead.
  */

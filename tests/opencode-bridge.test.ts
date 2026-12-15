@@ -73,8 +73,8 @@ describe('createSnapshotWriter', () => {
 
 describe('budgetLine', () => {
   it('returns the trimmed stdout of `forecast --agent opencode --line`', async () => {
-    const run = ok('[agent-budget] session: $1.00\n');
-    expect(await budgetLine(run)).toBe('[agent-budget] session: $1.00');
+    const run = ok('[agentbudget] session: $1.00\n');
+    expect(await budgetLine(run)).toBe('[agentbudget] session: $1.00');
     expect(run).toHaveBeenCalledWith(['forecast', '--agent', 'opencode', '--line']);
   });
 
@@ -220,7 +220,7 @@ describe('UsageAccumulator (cost contract)', () => {
 
 describe('spawnRunner (real child processes, temp dir only)', () => {
   function script(body: string): { cli: string; dir: string } {
-    const dir = mkdtempSync(join(tmpdir(), 'agent-budget-oc-'));
+    const dir = mkdtempSync(join(tmpdir(), 'agentbudget-oc-'));
     const cli = join(dir, 'cli.mjs');
     writeFileSync(cli, body);
     return { cli, dir };

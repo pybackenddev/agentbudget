@@ -10,7 +10,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CLI="${1:-$ROOT/dist/cli.js}"
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/agent-budget-smoke.XXXXXX")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/agentbudget-smoke.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 export HOME="$WORK/home"
 mkdir -p "$HOME"
