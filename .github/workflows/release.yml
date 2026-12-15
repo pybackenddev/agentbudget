@@ -6,7 +6,7 @@ name: Release
 #      repository the tag is pushed to. `npm publish --provenance` compares it with the repository in the OIDC
 #      attestation and fails with E422 when it is missing or different; provenance needs a public repo.
 #   2. the NPM_TOKEN repository secret is set.
-#   3. the final package name is chosen (agent-budget is a reserved placeholder on npm).
+#   3. the package name `agentbudget` is still free on npm (re-check with `npm view agentbudget` before tagging).
 # The "repository.url" step below fails early, with a clear message, when (1) is not done.
 
 on:
