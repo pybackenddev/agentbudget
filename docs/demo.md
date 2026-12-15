@@ -41,7 +41,7 @@ claude-code  five_hour  82%    100%   18%        limit in ~18m
 Use a throwaway Claude config dir so your real settings are untouched:
 
 1. `export CLAUDE_CONFIG_DIR=$(mktemp -d)` and `export AGENT_BUDGET_DB=$(mktemp -d)/ledger.db` in the recording shell.
-2. Install globally (`npm i -g agentbudget`), then `agentbudget init --dry-run`, then `agentbudget init`.
+2. Install globally (`npm i -g @pybackenddev/agentbudget`), then `agentbudget init --dry-run`, then `agentbudget init`.
 3. Start a recording (asciinema or a screen recorder). Show, in order:
    - `agentbudget init --dry-run` and `agentbudget init` (note the backup line);
    - `bash scripts/demo.sh`, for the 10% to 82% climb with a deterministic forecast;

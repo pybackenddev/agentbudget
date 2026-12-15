@@ -7,7 +7,8 @@ name: Release
 #      `npm publish --provenance` compares it with the repository in the OIDC attestation and fails with
 #      E422 when it is different; provenance needs a public repo.
 #   2. the NPM_TOKEN repository secret is set.
-#   3. the package name `agentbudget` is still free on npm (re-check with `npm view agentbudget` before tagging).
+#   3. the scope `@pybackenddev` exists on npm and the token can publish to it (the unscoped names `agent-budget` and
+#      `agentbudget` were rejected by npm: reserved / too similar). The package is `@pybackenddev/agentbudget`.
 # The "repository.url" step below stays as a guard: it fails early, with a clear message, if (1) regresses.
 
 on:

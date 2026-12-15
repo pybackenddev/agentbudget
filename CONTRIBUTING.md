@@ -36,14 +36,19 @@ Fixtures live in `tests/fixtures/` and are listed, with a label, source and date
 
 ## Renaming the package
 
-The current name is `agentbudget` (decision recorded in `CHANGELOG.md`). `PKG_NAME` in `src/meta.ts` is the single source; `BIN_NAME` (the command, `PKG_NAME` without a scope) and `OUR_COMMAND_RE` derive from it, and the previous name `agent-budget` (`LEGACY_NAME`) stays recognised so installs made under it keep working. A rename must touch exactly:
+The package is `@pybackenddev/agentbudget` and the command is `agentbudget` (decision and history in `CHANGELOG.md`). Two constants in `src/meta.ts` keep these apart:
 
-1. `src/meta.ts`: `PKG_NAME` (and nothing else if the command name follows it).
-2. `package.json`: `name` and the `bin` key (must equal `PKG_NAME` / `BIN_NAME`).
-3. `README.md` and `docs/demo.md`: command, `npx` and `npm i -g` snippets, the MCP and OpenCode config examples (`tests/readme.test.ts` builds its expected strings from `PKG_NAME`).
+- `PKG_NAME` is the **package identity** (`@pybackenddev/agentbudget`): use it only in package specs, meaning `npm i -g` hints, `npx -y <pkg>` and MCP / OpenCode config snippets, the `exports` specifier (`<pkg>/opencode`) and `package.json` `name`.
+- `BIN_NAME` is the **command** (`PKG_NAME` without its scope): the `bin` key, the `[agentbudget]` hook-line prefix, usage and error text, the MCP server name, the OpenCode plugin `id`.
+
+`OUR_COMMAND_RE` is built from both (plus `LEGACY_NAME`, the old `agent-budget`): it must keep recognising a global install under `.../node_modules/<PKG_NAME>/dist/cli.js`, the `_npx` cache form, dev checkouts and legacy installs, but not another scope's package. A rename must touch exactly:
+
+1. `src/meta.ts`: `PKG_NAME` (`BIN_NAME` follows it unless you want a different command; then change the derivation).
+2. `package.json`: `name` (= `PKG_NAME`), the `bin` key (= `BIN_NAME`), `publishConfig.access` (`public` for a scoped name); and the root `name` entries in `package-lock.json`.
+3. `README.md` and `docs/demo.md`: `npm i -g` and `npx` snippets use `PKG_NAME`; commands users type use `BIN_NAME` (`tests/readme.test.ts` builds its expected strings from the constants).
 4. `scripts/demo.sh` and `scripts/smoke.sh` banner/comments, `LICENSE` copyright line if wanted.
-5. The user-facing strings in `src/` (usage text, `init` messages and the line prefix in `src/core/format.ts` are derived from `BIN_NAME`; `src/opencode/*` may not import `src/meta`, so edit the literal name in `src/opencode/bridge.ts` and `plugin.ts` by hand). Grep for the old name to catch the rest. Data paths (`agent-budget/ledger.db`, `config.json`) should stay, or existing users lose their ledger.
-6. `.github/workflows/*`: nothing hard-codes the name today; re-check.
+5. The user-facing strings in `src/` (usage text, `init` messages and the line prefix in `src/core/format.ts` are derived from the constants; `src/opencode/*` may not import `src/meta`, so edit the literals in `src/opencode/bridge.ts` and `plugin.ts` by hand: `tests/opencode-plugin.test.ts` pins them to `BIN_NAME`). Grep for the old name to catch the rest. Data paths (`agent-budget/ledger.db`, `config.json`) should stay, or existing users lose their ledger.
+6. `.github/workflows/*`: only the header comment of `release.yml` mentions the name; re-check.
 
 `tests/package.test.ts` fails if `package.json` `name`/`bin`/`version` disagree with `src/meta.ts`, if `OUR_COMMAND_RE` rejects a command built from the new name (otherwise `init` refuses to install), or if the workflows drift from `NODE_FLOOR`.
 
