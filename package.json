@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "description": "Budget awareness for coding agents (Claude Code, OpenCode)",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pybackenddev/agentbudget.git"
+  },
+  "homepage": "https://github.com/pybackenddev/agentbudget#readme",
+  "bugs": {
+    "url": "https://github.com/pybackenddev/agentbudget/issues"
+  },
   "keywords": [
     "claude-code",
     "opencode",

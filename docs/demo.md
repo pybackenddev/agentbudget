@@ -8,7 +8,12 @@ An agent that sees its remaining budget before it blows a limit. A 5-hour plan w
 
 ## Run the scripted version
 
+The npm package ships only `dist`, the README and the LICENSE, so the script needs a clone of the repository:
+
 ```bash
+git clone https://github.com/pybackenddev/agentbudget.git
+cd agentbudget
+npm install
 npm run build
 bash scripts/demo.sh
 ```

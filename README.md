@@ -10,7 +10,7 @@ You are on a Claude Code Pro/Max plan. A long session eats your 5-hour window an
 
 Everything is local: one SQLite file, no server, no telemetry.
 
-**Try the demo without touching your setup:** `bash scripts/demo.sh` (needs a clone of the repository, because the npm package ships only `dist`, the README and the LICENSE; run `npm install && npm run build` first). It simulates a window climbing from 10% to 82% in a throwaway temp directory and prints the forecast and the hook output. See [docs/demo.md](docs/demo.md).
+**Try the demo without touching your setup:** `bash scripts/demo.sh` (needs a clone of the repository, because the npm package ships only `dist`, the README and the LICENSE: `git clone https://github.com/pybackenddev/agentbudget.git && cd agentbudget && npm install && npm run build`). It simulates a window climbing from 10% to 82% in a throwaway temp directory and prints the forecast and the hook output. See [docs/demo.md](docs/demo.md).
 
 ## Install
 

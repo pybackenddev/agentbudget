@@ -8,6 +8,7 @@ import { planInstall, type Mode } from '../src/core/settings.js';
 import { BIN_NAME, NODE_FLOOR, OUR_COMMAND_RE, PKG_NAME, PKG_VERSION, ourCommandRe } from '../src/meta.js';
 
 const ROOT = resolve(import.meta.dirname, '..');
+const REPO_URL = 'https://github.com/pybackenddev/agentbudget';
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 const PKG = JSON.parse(read('package.json')) as {
   name: string; version: string; bin: Record<string, string>; exports: Record<string, { import: string }>;
@@ -100,17 +101,25 @@ describe('package.json', () => {
     expect(PKG.peerDependenciesMeta['@opencode/plugin']).toEqual({ optional: true });
   });
 
-  it('has no repository/bugs/homepage until a real repository exists (TODO(human) in CHANGELOG.md)', () => {
-    const j = JSON.parse(read('package.json')) as Record<string, unknown>;
-    for (const k of ['repository', 'bugs', 'homepage']) {
-      expect(
-        j[k],
-        `package.json has "${k}". If you added repository.url deliberately, update this test and remove the TODO(human) in CHANGELOG`,
-      ).toBeUndefined();
-    }
-    expect(read('CHANGELOG.md')).not.toContain('TODO(human): final package name');
-    expect(read('CHANGELOG.md')).toContain(`\`${PKG_NAME}\``);
-    expect(read('CHANGELOG.md')).toContain('TODO(human): repository URL');
+  it('points repository, homepage and bugs at https://github.com/pybackenddev/agentbudget (exact, normalised)', () => {
+    const j = JSON.parse(read('package.json')) as { repository?: { type?: string; url?: string }; homepage?: string; bugs?: { url?: string } };
+    expect(j.repository?.type).toBe('git');
+    expect(j.repository?.url?.replace(/^git\+/, '').replace(/\.git$/, '')).toBe(REPO_URL);
+    expect(j.repository?.url).toBe(`git+${REPO_URL}.git`);
+    expect(j.homepage).toBe(`${REPO_URL}#readme`);
+    expect(j.bugs?.url).toBe(`${REPO_URL}/issues`);
+  });
+
+  it('CHANGELOG names the package and no longer carries the resolved repository TODO, but keeps the open publish notes', () => {
+    const log = read('CHANGELOG.md');
+    expect(log).not.toContain('TODO(human): final package name');
+    expect(log).not.toContain('TODO(human): repository URL');
+    expect(log).not.toMatch(/no remote yet|no `repository`/);
+    expect(log).toContain(`\`${PKG_NAME}\``);
+    expect(log).toContain(REPO_URL);
+    expect(log).toContain('NPM_TOKEN');
+    expect(log).toMatch(/public/i);
+    expect(log).toMatch(/tag[^\n]*(this exact|exact)[^\n]*repo|exact repo[^\n]*tag/i);
   });
 });
 
@@ -366,19 +375,29 @@ describe('GitHub workflows (cannot run here: parsed and cross-checked instead)',
       expect(exec()).toBe(0);
       writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'x', repository: 'https://github.com/o/r' }));
       expect(exec()).toBe(0);
+      // The real package.json passes the guard; the same file with `repository` removed does not.
+      const real = JSON.parse(read('package.json')) as Record<string, unknown>;
+      writeFileSync(join(dir, 'package.json'), JSON.stringify(real));
+      expect(exec(), 'the real package.json must pass the release guard').toBe(0);
+      delete real.repository;
+      writeFileSync(join(dir, 'package.json'), JSON.stringify(real));
+      expect(exec(), 'the real package.json without repository must fail the guard').not.toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  it('release.yml header and the CHANGELOG TODO(human) both say the workflow needs package.json repository.url', () => {
+  it('release.yml header says repository.url is satisfied (with the exact repo); header and CHANGELOG keep the NPM_TOKEN, public-repo and exact-repo-tag requirements', () => {
     const header = read('.github/workflows/release.yml').split('\n').filter((l) => l.startsWith('#')).join('\n');
+    expect(header).toContain('repository.url');
+    expect(header).toContain(REPO_URL);
+    expect(header).toMatch(/repository\.url[^\n]*(satisfied|is set)/i);
+    expect(header).not.toContain('https://github.com/<owner>/<repo>');
     for (const [label, text] of [['release.yml header', header], ['CHANGELOG', read('CHANGELOG.md')]] as const) {
-      expect(text, label).toContain('repository.url');
-      expect(text, label).toContain('https://github.com/<owner>/<repo>');
       expect(text, label).toContain('NPM_TOKEN');
+      expect(text, label).toMatch(/public/i);
+      expect(text, label).toMatch(/exact/i);
     }
-    expect(read('CHANGELOG.md')).toMatch(/TODO\(human\): repository URL[^\n]*repository\.url/);
   });
 
   it('release: refuses a tag that does not match package.json version', () => {

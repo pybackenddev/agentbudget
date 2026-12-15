@@ -1,13 +1,14 @@
 name: Release
 
 # Publishing is a deliberate human step: push a tag (git tag v0.1.0 && git push origin v0.1.0).
-# This workflow CANNOT pass until ALL of these are done (see CHANGELOG.md, TODO(human)):
-#   1. package.json `repository.url` is set to the exact https://github.com/<owner>/<repo> of the PUBLIC
-#      repository the tag is pushed to. `npm publish --provenance` compares it with the repository in the OIDC
-#      attestation and fails with E422 when it is missing or different; provenance needs a public repo.
+# Before the first tag, ALL of these must hold (see CHANGELOG.md):
+#   1. DONE: package.json `repository.url` is set (https://github.com/pybackenddev/agentbudget), so the
+#      repository.url requirement is satisfied. The tag must be pushed to that exact PUBLIC repository:
+#      `npm publish --provenance` compares it with the repository in the OIDC attestation and fails with
+#      E422 when it is different; provenance needs a public repo.
 #   2. the NPM_TOKEN repository secret is set.
 #   3. the package name `agentbudget` is still free on npm (re-check with `npm view agentbudget` before tagging).
-# The "repository.url" step below fails early, with a clear message, when (1) is not done.
+# The "repository.url" step below stays as a guard: it fails early, with a clear message, if (1) regresses.
 
 on:
   push:
