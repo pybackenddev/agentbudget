@@ -10,7 +10,7 @@ export const LEGACY_NAME = 'agent-budget';
 /** The command name (the `bin` key, the hook line prefix, usage text): PKG_NAME without its npm scope. */
 export const BIN_NAME = PKG_NAME.replace(/^@[^/]+\//, '');
 /** Single source for the version the MCP server reports; tests/package.test.ts asserts it equals package.json's. */
-export const PKG_VERSION = '0.1.0';
+export const PKG_VERSION = '0.1.1';
 /** Single source for package.json engines, the Task 9 test and CI. */
 export const NODE_FLOOR = '>=22.13';
 const escapeRe = (n: string): string => n.replace(/[.*+?^${}()|[\]\\\/@-]/g, '\\$&');

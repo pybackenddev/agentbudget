@@ -1,6 +1,6 @@
 {
   "name": "@pybackenddev/agentbudget",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Budget awareness for coding agents (Claude Code, OpenCode)",
   "license": "MIT",
   "repository": {

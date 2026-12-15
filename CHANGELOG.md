@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1
+
+Release workflow now publishes with npm Trusted Publishing (OIDC); no stored token. No functional changes to the CLI.
+
+### Known issues / pending human
+
+- The OIDC publish itself is validated only once the first 0.1.1 release run succeeds. The trusted publisher is configured on npm (owner `pybackenddev`, repository `agentbudget`, workflow `release.yml`) and shows "Pending validation" until a publish completes; that must happen within 2 days of adding the config. 0.1.0 was published once with a token and cannot be republished, so 0.1.1 is the first OIDC release.
+
 ## 0.1.0
 
 First release. Budget awareness for coding agents: a local ledger, a burn-rate forecast, and a one-line "how much is left" that the agent can see.
